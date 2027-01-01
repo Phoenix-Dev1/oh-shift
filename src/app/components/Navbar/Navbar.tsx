@@ -1,54 +1,93 @@
 "use client";
 
-import { useSession, signOut } from "next-auth/react";
 import Link from "next/link";
-import { useTheme } from "../../context/ThemeContext";
-import { Sun, Moon, LogOut, Calendar } from "lucide-react";
-import NavbarLinks from "./NavbarLinks";
+import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
+import { CalendarDays, Clock3, Settings, Sun, Users } from "lucide-react";
+import { clsx } from "clsx";
+import Logo from "../Logo";
+import ThemeToggle from "../ThemeToggle";
+
+const SCHEDULE = { label: "Schedule", href: "/calendar", icon: CalendarDays };
+const SETTINGS = { label: "Settings", href: "/dashboard/settings", icon: Settings };
+
+const LINKS = {
+  MANAGER: [
+    SCHEDULE,
+    { label: "Team", href: "/dashboard/manager/employees", icon: Users },
+    { label: "Hours", href: "/dashboard/manager", icon: Clock3, exact: true },
+    SETTINGS,
+  ],
+  EMPLOYEE: [
+    SCHEDULE,
+    { label: "My shifts", href: "/dashboard/employee", icon: Sun },
+    SETTINGS,
+  ],
+};
 
 const Navbar = () => {
+  const pathname = usePathname();
   const { data: session } = useSession();
-  const { theme, toggleTheme } = useTheme();
 
-  if (!session) return null;
+  // The sign-in page has its own header.
+  if (pathname === "/") return null;
+
+  const role = session?.user?.role;
+  const links = (role ? LINKS[role === "MANAGER" ? "MANAGER" : "EMPLOYEE"] : []).map((link) => ({
+    ...link,
+    active: "exact" in link ? pathname === link.href : pathname.startsWith(link.href),
+  }));
 
   return (
-    <header className="sticky top-0 z-50 w-full bg-white/80 dark:bg-slate-950/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-      <nav className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-8">
-          <Link href="/calendar" className="flex items-center gap-2 group">
-            <div className="w-8 h-8 bg-indigo-600 dark:bg-indigo-500 rounded-lg flex items-center justify-center text-white shadow-sm shadow-indigo-500/20 group-hover:scale-110 transition-transform">
-              <Calendar size={18} fill="currentColor" />
-            </div>
-            <span className="font-semibold text-slate-900 dark:text-white hidden sm:block">
-              Oh-Shift
-            </span>
+    <>
+      <header className="sticky top-0 z-40 h-[--nav] bg-page">
+        <div className="mx-auto flex h-full max-w-[1480px] items-center gap-8 px-4 sm:px-8">
+          <Link href="/calendar" aria-label="Oh-Shift, schedule" className="flex">
+            <Logo />
           </Link>
-
-          <div className="hidden md:block">
-            <NavbarLinks />
+          <nav aria-label="Main" className="hidden gap-1 md:flex">
+            {links.map(({ label, href, active }) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={clsx(
+                  "inline-flex min-h-11 items-center rounded-full px-4 font-medium transition-colors hover:bg-pick",
+                  active && "bg-pick"
+                )}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <div className="ml-auto">
+            <ThemeToggle />
           </div>
         </div>
+      </header>
 
-        <div className="flex items-center gap-4">
-          <button
-            onClick={toggleTheme}
-            className="p-2 text-slate-500 hover:text-indigo-500 hover:bg-slate-50 dark:hover:bg-slate-900 rounded-lg transition-colors"
-            aria-label="Toggle Theme"
-          >
-            {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
-          </button>
-
-          <button
-            onClick={() => signOut()}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-red-500 transition-colors"
-          >
-            <LogOut size={18} />
-            <span className="hidden sm:inline">Logout</span>
-          </button>
-        </div>
-      </nav>
-    </header>
+      {links.length > 0 && (
+        <nav
+          aria-label="Main"
+          className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-panel px-2 pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          {links.map(({ label, href, icon: Icon, active }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={clsx(
+                "flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[13px] font-medium",
+                active ? "text-accent" : "text-soft"
+              )}
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </>
   );
 };
 

@@ -7,6 +7,8 @@ export interface User {
   image: string | null;
   role: Role;
   businessDayStartHour?: number;
+  /** Where the board's sunrise and sunset come from. Empty: the browser's time zone. */
+  city?: string | null;
 }
 
 export interface Employee {

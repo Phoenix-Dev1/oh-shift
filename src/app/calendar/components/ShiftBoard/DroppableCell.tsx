@@ -11,6 +11,8 @@ interface DroppableCellProps {
   onPointerEnter?: (e: React.PointerEvent) => void;
   children?: React.ReactNode;
   className?: string;
+  style?: React.CSSProperties;
+  slot?: boolean;
 }
 
 const DroppableCell: React.FC<DroppableCellProps> = ({ 
@@ -20,15 +22,14 @@ const DroppableCell: React.FC<DroppableCellProps> = ({
   onPointerDown,
   onPointerEnter,
   children, 
-  className 
+  className = "",
+  style,
+  slot,
 }) => {
   const { isOver, setNodeRef } = useDroppable({
     id,
     data,
   });
-
-  // Default time-slot class used when no className is provided
-  const defaultClass = "h-16 border-b border-slate-100 dark:border-slate-800/40 last:border-b-0 transition-colors cursor-pointer";
 
   return (
     <div
@@ -36,9 +37,9 @@ const DroppableCell: React.FC<DroppableCellProps> = ({
       onClick={onClick}
       onPointerDown={onPointerDown}
       onPointerEnter={onPointerEnter}
-      className={`${className ? className : defaultClass} ${
-        isOver ? "bg-indigo-500/10 dark:bg-indigo-500/20" : ""
-      }`}
+      data-slot={slot || undefined}
+      style={style}
+      className={`${className} ${isOver ? "bg-white/30" : ""}`}
     >
       {children}
     </div>

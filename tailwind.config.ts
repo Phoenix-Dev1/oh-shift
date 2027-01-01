@@ -1,29 +1,30 @@
 import type { Config } from "tailwindcss";
 
+// Every color comes from a variable in globals.css, which has a light and a dark value.
 export default {
   darkMode: "class",
-  content: [
-    "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
-  ],
+  content: ["./src/app/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        highlight: "var(--highlight)",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        "text-primary": "var(--text-primary)",
-        "text-secondary": "var(--text-secondary)",
-        backdrop: "var(--backdrop)",
-        "bg-600": "var(--bg-600)",
-        "bg-700": "var(--bg-700)",
-        "bg-800": "var(--bg-800)",
-        "bg-900": "var(--bg-900)",
-        "bg-full": "var(--bg-full)",
+        page: "var(--page)",
+        panel: "var(--panel)",
+        ink: "var(--ink)",
+        soft: "var(--soft)",
+        line: "var(--line)",
+        pick: "var(--pick)",
+        action: "var(--action)",
+        "on-action": "var(--on-action)",
+        accent: "var(--accent)",
+        danger: "var(--danger)",
+        ember: "#F2622E",
+        night: "#343A86",
+        midnight: "#171A3D",
+        peach: "#FFE3D3",
+        rust: "#6E2105",
       },
       fontFamily: {
-        sans: ["Exo 2", "sans-serif"],
+        sans: ["var(--font-onest)", "system-ui", "sans-serif"],
       },
     },
   },

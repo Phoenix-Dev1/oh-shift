@@ -9,11 +9,8 @@ import {
   min
 } from "date-fns";
 
-export interface GridCell {
-  date: Date;
-  hour: number;
-  isoString: string;
-}
+/** Pixels per hour on the board. A whole day fits on one screen, sky and all. */
+export const HOUR_HEIGHT = 40;
 
 export const generateWeekDays = (baseDate: Date = new Date()) => {
   const start = startOfWeek(baseDate, { weekStartsOn: 0 }); // Sunday
@@ -23,28 +20,6 @@ export const generateWeekDays = (baseDate: Date = new Date()) => {
 export const generateMonthDays = (baseDate: Date = new Date()) => {
   const start = startOfWeek(startOfMonth(baseDate), { weekStartsOn: 0 });
   return Array.from({ length: 42 }, (_, i) => addDays(start, i)); // 6 weeks
-};
-
-/**
- * Standard 24-hour calendar grid (00:00 to 23:00)
- */
-export const generateTimeSlots = () => {
-  return Array.from({ length: 24 }, (_, i) => i);
-};
-
-export const getGridMatrix = (days: Date[], hours: number[]): GridCell[] => {
-  const matrix: GridCell[] = [];
-  days.forEach((day) => {
-    hours.forEach((hour) => {
-      const cellDate = addHours(startOfDay(day), hour);
-      matrix.push({
-        date: cellDate,
-        hour,
-        isoString: cellDate.toISOString(),
-      });
-    });
-  });
-  return matrix;
 };
 
 /**
@@ -95,9 +70,8 @@ export const calculateShiftPosition = (
 
   const durationRows = endRow - startRow;
   
-  // Each hour is 64px
-  const height = durationRows * 64;
-  const top = startRow * 64;
+  const height = durationRows * HOUR_HEIGHT;
+  const top = startRow * HOUR_HEIGHT;
   
   return {
     top,

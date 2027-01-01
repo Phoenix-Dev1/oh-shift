@@ -24,6 +24,7 @@ model User {
   employees          Employee[] @relation("ManagerEmployees")
   recentShiftTitles  String[]   @default([])
   businessDayStartHour Int      @default(7)
+  city               String?
   Shift              Shift[]
   
   // Optional back-relation for the one-to-one assignment
