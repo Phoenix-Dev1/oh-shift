@@ -16,15 +16,19 @@
   --accent: #b83a0c;
   --danger: #b42318;
 
-  /* The sky, by time of day. libs/sky.ts puts these in order. */
-  --sky-dawn: #ffc79c;
-  --sky-morning: #ffe9bf;
-  --sky-noon: #ddf1ff;
-  --sky-afternoon: #bfe0ff;
-  --sky-sunset: #ffc9a3;
-  --sky-dusk: #8b72b8;
-  --sky-evening: #2b2f6e;
+  /* The sky, by the height of the sun. libs/sky.ts puts these in order. */
   --sky-night: #171a3d;
+  --sky-deep: #2b2f6e;
+  --sky-dawn: #9a7cc0;
+  --sky-dusk: #8b72b8;
+  --sky-sunrise: #ffb692;
+  --sky-sunset: #ff9f7a;
+  --sky-gold: #ffd6a0;
+  --sky-amber: #ffc690;
+  --sky-cream: #ffe9c4;
+  --sky-clear: #ddf1ff;
+  --sky-blue: #bfe0ff;
+  --sky-noon: #93cbff;
 
   color-scheme: light;
 }
@@ -41,14 +45,18 @@
   --accent: #ffb27a;
   --danger: #ff9b8f;
 
-  --sky-dawn: #b87556;
-  --sky-morning: #a88f62;
-  --sky-noon: #4f7fa3;
-  --sky-afternoon: #3c6a97;
-  --sky-sunset: #a5644e;
-  --sky-dusk: #54437f;
-  --sky-evening: #1d2054;
   --sky-night: #0b0d24;
+  --sky-deep: #1d2054;
+  --sky-dawn: #604a87;
+  --sky-dusk: #54437f;
+  --sky-sunrise: #b87556;
+  --sky-sunset: #a85a48;
+  --sky-gold: #b88a58;
+  --sky-amber: #ad7650;
+  --sky-cream: #9c8b6b;
+  --sky-clear: #5f87a3;
+  --sky-blue: #41719d;
+  --sky-noon: #2c6199;
 
   color-scheme: dark;
 }
@@ -131,6 +139,14 @@
     opacity: 0;
     transform: translate(var(--x), -2.25rem) scale(0.4);
   }
+}
+@keyframes twinkle {
+  to {
+    opacity: 0.2;
+  }
+}
+.twinkle {
+  animation: twinkle 4s ease-in-out infinite alternate;
 }
 .rise {
   animation: rise 0.35s cubic-bezier(0.16, 1, 0.3, 1);

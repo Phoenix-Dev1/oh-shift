@@ -25,7 +25,11 @@ import { Shift } from "../../../types";
 import ShiftItem, { DraggedShift } from "./ShiftItem";
 import DroppableCell from "./DroppableCell";
 import NowLine from "./NowLine";
-import { skyGradient } from "../../../libs/sky";
+import DaySky from "./DaySky";
+import SunTimes from "../../../components/SunTimes";
+import { usePlace } from "../../../context/PlaceContext";
+import { Place } from "../../../libs/places";
+import { sunEvents } from "../../../libs/sun";
 import { businessDay, isNightShift, shiftTitle } from "../../../libs/shifts";
 import { ViewMode } from "../../hooks/useShiftBoard";
 import { 
@@ -40,10 +44,10 @@ import {
   DragStartEvent
 } from "@dnd-kit/core";
 
-const pillColors = (shift: Shift) =>
+const pillColors = (shift: Shift, place: Place) =>
   shift.employees.length === 0
     ? "bg-peach text-rust"
-    : isNightShift(shift)
+    : isNightShift(shift, place)
       ? "bg-night text-white"
       : "bg-[#DDF1FF] text-midnight";
 
@@ -79,6 +83,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
   isReadOnly = false,
   selectedId,
 }) => {
+  const place = usePlace();
   const baseDate = currentDate;
   
   const days = useMemo(() => {
@@ -239,7 +244,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
                   <button
                     key={s.id}
                     onClick={(e) => { e.stopPropagation(); onEventClick(s); }}
-                    className={`truncate rounded-md px-2 py-0.5 text-left text-[13px] font-medium ${pillColors(s)}`}
+                    className={`truncate rounded-md px-2 py-0.5 text-left text-[13px] font-medium ${pillColors(s, place)}`}
                   >
                     {shiftTitle(s)}
                   </button>
@@ -257,6 +262,11 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
 
   const columns = { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` };
   const today = businessDay(new Date(), businessDayStartHour);
+
+  // The hours on the left also name today's sunrise and sunset, or those of the
+  // middle of the week when today is not in view.
+  const sunDay = days.find((day) => isSameDay(day, today)) ?? days[days.length >> 1];
+  const sun = sunEvents(addHours(startOfDay(sunDay), businessDayStartHour), place);
 
   const layOutDay = (day: Date) => {
     const dayShifts = shifts.filter((shift) => {
@@ -345,15 +355,18 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
           <div className="sticky top-[--nav] z-20 col-span-2 grid grid-cols-subgrid bg-page py-1.5">
             <div className="col-start-2 grid" style={columns}>
               {days.map((day) => (
-                <div key={day.toISOString()} className="flex items-center gap-1.5 px-1 text-soft">
-                  {format(day, "EEE")}
-                  <strong
-                    className={`grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-lg ${
-                      isSameDay(day, today) ? "bg-action text-on-action" : "text-ink"
-                    }`}
-                  >
-                    {format(day, "d")}
-                  </strong>
+                <div key={day.toISOString()} className="px-1 text-soft">
+                  <div className="flex items-center gap-1.5">
+                    {format(day, "EEE")}
+                    <strong
+                      className={`grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-lg ${
+                        isSameDay(day, today) ? "bg-action text-on-action" : "text-ink"
+                      }`}
+                    >
+                      {format(day, "d")}
+                    </strong>
+                  </div>
+                  <SunTimes day={day} />
                 </div>
               ))}
             </div>
@@ -389,7 +402,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
                       e.stopPropagation();
                       onEventClick(s);
                     }}
-                    className={`truncate rounded-lg px-2 py-1.5 text-left text-[13px] font-semibold ${pillColors(s)} ${
+                    className={`truncate rounded-lg px-2 py-1.5 text-left text-[13px] font-semibold ${pillColors(s, place)} ${
                       s.id === selectedId ? "ring-[3px] ring-ember" : ""
                     }`}
                   >
@@ -401,7 +414,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
         </div>
 
         <div className="relative">
-          {BUSINESS_HOURS.map((hour, index) => index % 2 === 0 && (
+          {BUSINESS_HOURS.map((hour, index) => index % 2 === 0 && sun.every(({ minute }) => Math.abs(minute - index * 60) > 30) && (
             <span
               key={hour}
               data-hour={hour}
@@ -411,14 +424,25 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
               {String(hour).padStart(2, "0")}:00
             </span>
           ))}
+          {sun.map(({ rises, minute, at }) => (
+            <span
+              key={minute}
+              className="absolute right-2.5 text-[13px] font-bold tabular-nums"
+              style={{ top: Math.max((minute / 60) * HOUR_HEIGHT - 10, -2) }}
+            >
+              <span className="sr-only">{rises ? "Sunrise" : "Sunset"} </span>
+              {format(at, "HH:mm")}
+            </span>
+          ))}
         </div>
 
         <div
-          className="relative grid overflow-hidden rounded-[20px]"
-          style={{ ...columns, height: 24 * HOUR_HEIGHT, background: skyGradient(businessDayStartHour) }}
+          className="relative isolate grid overflow-hidden rounded-[20px]"
+          style={{ ...columns, height: 24 * HOUR_HEIGHT }}
         >
           {days.map((day) => (
             <div key={day.toISOString()} data-day-column className="relative border-l border-white/30 first:border-l-0">
+              <DaySky start={addHours(startOfDay(day), businessDayStartHour).getTime()} />
               {BUSINESS_HOURS.map((hour, index) => {
                 // Hours before the business day starts belong to the next calendar day.
                 const cellDate = addDays(startOfDay(day), hour < businessDayStartHour ? 1 : 0);

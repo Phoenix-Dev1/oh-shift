@@ -143,6 +143,7 @@ export const useShiftBoard = (role: Role) => {
     handlePrevious: () => step(-1),
     handleNext: () => step(1),
     businessDayStartHour: settingsQuery.data?.businessDayStartHour ?? 7,
+    city: settingsQuery.data?.city,
     isMobile,
     isReadOnly: !isManager,
     createShift: createMutation.mutateAsync,

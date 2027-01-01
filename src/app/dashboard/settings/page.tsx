@@ -21,6 +21,7 @@ export default async function SettingsPage() {
           image: user.image,
           role: user.role,
           businessDayStartHour: user.businessDayStartHour,
+          city: user.city,
         }}
       />
     </>

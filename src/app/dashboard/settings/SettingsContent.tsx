@@ -5,12 +5,16 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   updateBusinessDayStartHour,
+  updateCity,
   updateDisplayName,
 } from "../../actions/userSettingsActions";
 import { signOut } from "next-auth/react";
 import Image from "next/image";
 import Avatar from "../../components/Avatar";
 import SkyBar from "../../components/SkyBar";
+import SunTimes from "../../components/SunTimes";
+import { PlaceProvider, useIsClient, usePlace } from "../../context/PlaceContext";
+import { CITY_NAMES } from "../../libs/places";
 import { User } from "@/src/app/types";
 
 interface SettingsContentProps {
@@ -18,6 +22,18 @@ interface SettingsContentProps {
 }
 
 export default function SettingsContent({ user }: SettingsContentProps) {
+  const [city, setCity] = useState(user.city);
+
+  return (
+    <PlaceProvider city={city}>
+      <Settings user={user} onCity={setCity} />
+    </PlaceProvider>
+  );
+}
+
+function Settings({ user, onCity }: SettingsContentProps & { onCity: (city: string) => void }) {
+  const place = usePlace();
+  const isClient = useIsClient();
   const router = useRouter();
   const [name, setName] = useState(user.name ?? "");
   const [savingName, setSavingName] = useState(false);
@@ -46,6 +62,18 @@ export default function SettingsContent({ user }: SettingsContentProps) {
     } catch {
       setStartHour(previous);
       toast.error("Could not save the start time. Try again.");
+    }
+  };
+
+  const saveCity = async (city: string) => {
+    const previous = place.city;
+    onCity(city);
+    try {
+      await updateCity(city);
+      toast.success("City saved");
+    } catch {
+      onCity(previous);
+      toast.error("Could not save the city. Try again.");
     }
   };
 
@@ -109,6 +137,27 @@ export default function SettingsContent({ user }: SettingsContentProps) {
           <SkyBar startHour={startHour} />
         </div>
       </section>
+
+      {user.role === "MANAGER" && (
+        <section className="card p-6">
+          <h2 className="text-xl font-bold">Workplace</h2>
+          <p className="mb-4 mt-1 text-soft">Your team&apos;s board follows the sunrise and sunset of this city.</p>
+          <div className="grid items-center gap-4 sm:grid-cols-[14rem_1fr]">
+            <select
+              aria-label="City"
+              className="field"
+              value={place.city}
+              onChange={(e) => saveCity(e.target.value)}
+            >
+              {!place.city && <option value="">Pick a city</option>}
+              {CITY_NAMES.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+            {isClient && <SunTimes day={new Date()} className="text-base" />}
+          </div>
+        </section>
+      )}
 
       <button onClick={() => signOut()} className="btn-quiet">
         Sign out

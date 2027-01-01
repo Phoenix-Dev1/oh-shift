@@ -12,6 +12,7 @@ import BoardOverview from "./BoardOverview";
 import WeekStrip from "./WeekStrip";
 import Dialog from "../../../components/Dialog";
 import ConfirmDialog from "../../../components/ConfirmDialog";
+import { PlaceProvider } from "../../../context/PlaceContext";
 import useIsMobile from "../../../hooks/useIsMobile";
 import { businessDay, count, shiftsInPeriod } from "../../../libs/shifts";
 import { monthPeriod, weekPeriod } from "../../../libs/periods";
@@ -42,6 +43,7 @@ const ShiftBoardManager = ({ role }: { role: Role }) => {
     currentDate,
     setCurrentDate,
     businessDayStartHour,
+    city,
     handleToday,
     handlePrevious,
     handleNext,
@@ -209,118 +211,120 @@ const ShiftBoardManager = ({ role }: { role: Role }) => {
   );
 
   return (
-    <div className="mx-auto max-w-[1480px] px-4 pt-4 sm:px-8">
-      <ShiftBoardHeader
-        summary={summary}
-        onAddShift={handleAddShift}
-        viewMode={viewMode}
-        setViewMode={setViewMode}
-        currentDate={currentDate}
-        onToday={handleToday}
-        onPrevious={handlePrevious}
-        onNext={handleNext}
-        isReadOnly={isReadOnly}
-        isMobile={isMobile}
-      />
+    <PlaceProvider city={city}>
+      <div className="mx-auto max-w-[1480px] px-4 pt-4 sm:px-8">
+        <ShiftBoardHeader
+          summary={summary}
+          onAddShift={handleAddShift}
+          viewMode={viewMode}
+          setViewMode={setViewMode}
+          currentDate={currentDate}
+          onToday={handleToday}
+          onPrevious={handlePrevious}
+          onNext={handleNext}
+          isReadOnly={isReadOnly}
+          isMobile={isMobile}
+        />
 
-      {isMobile && (
-        <div className="mb-4">
-          <WeekStrip
-            date={currentDate}
-            shifts={shifts}
-            startHour={businessDayStartHour}
-            onPick={setCurrentDate}
-          />
-        </div>
-      )}
+        {isMobile && (
+          <div className="mb-4">
+            <WeekStrip
+              date={currentDate}
+              shifts={shifts}
+              startHour={businessDayStartHour}
+              onPick={setCurrentDate}
+            />
+          </div>
+        )}
 
-      <div className="flex items-start gap-6">
-        <div className="min-w-0 flex-1">
-          <ShiftBoardCalendar
-            shifts={visibleShifts}
-            viewMode={viewMode}
-            currentDate={currentDate}
-            businessDayStartHour={businessDayStartHour}
-            isReadOnly={isReadOnly}
-            selectedId={selectedShift?.id}
-            onEventClick={openShift}
-            onEventDrop={handleMove}
-            onEventResize={handleMove}
-            onEventDelete={setShiftToDelete}
-            onDateSelect={handleDateSelect}
-          />
-        </div>
+        <div className="flex items-start gap-6">
+          <div className="min-w-0 flex-1">
+            <ShiftBoardCalendar
+              shifts={visibleShifts}
+              viewMode={viewMode}
+              currentDate={currentDate}
+              businessDayStartHour={businessDayStartHour}
+              isReadOnly={isReadOnly}
+              selectedId={selectedShift?.id}
+              onEventClick={openShift}
+              onEventDrop={handleMove}
+              onEventResize={handleMove}
+              onEventDelete={setShiftToDelete}
+              onDateSelect={handleDateSelect}
+            />
+          </div>
 
-        {isDocked && (
-          <aside
-            aria-label={editor ? editorTitle : "Today"}
-            className="card sticky top-[calc(var(--nav)+0.5rem)] flex max-h-[calc(100dvh-var(--nav)-1.5rem)] w-[340px] shrink-0 flex-col overflow-hidden"
-          >
-            {editor ? (
-              <>
-                <div className="flex items-center justify-between pl-6 pr-4 pt-4">
-                  <h2 className="text-xl font-bold">{editorTitle}</h2>
-                  <button onClick={() => openShift(null)} className="icon-btn" aria-label="Close">
-                    <X className="h-5 w-5" />
-                  </button>
+          {isDocked && (
+            <aside
+              aria-label={editor ? editorTitle : "Today"}
+              className="card sticky top-[calc(var(--nav)+0.5rem)] flex max-h-[calc(100dvh-var(--nav)-1.5rem)] w-[340px] shrink-0 flex-col overflow-hidden"
+            >
+              {editor ? (
+                <>
+                  <div className="flex items-center justify-between pl-6 pr-4 pt-4">
+                    <h2 className="text-xl font-bold">{editorTitle}</h2>
+                    <button onClick={() => openShift(null)} className="icon-btn" aria-label="Close">
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+                  {editor}
+                </>
+              ) : (
+                <div className="overflow-y-auto">
+                  <BoardOverview
+                    today={todayShifts}
+                    empty={empty}
+                    isReadOnly={isReadOnly}
+                    onOpen={openShift}
+                  />
                 </div>
-                {editor}
-              </>
-            ) : (
-              <div className="overflow-y-auto">
-                <BoardOverview
-                  today={todayShifts}
-                  empty={empty}
-                  isReadOnly={isReadOnly}
-                  onOpen={openShift}
-                />
-              </div>
-            )}
-          </aside>
+              )}
+            </aside>
+          )}
+        </div>
+
+        {!isDocked && editor && (
+          <Dialog title={editorTitle} onClose={() => openShift(null)} sheet>
+            {isReadOnly ? <div className="overflow-y-auto">{editor}</div> : editor}
+          </Dialog>
+        )}
+
+        {leaveTo && (
+          <ConfirmDialog
+            title="Leave without saving?"
+            message="The changes you made to this shift will be lost."
+            confirmText="Leave"
+            cancelText="Keep editing"
+            onClose={() => setLeaveTo(null)}
+            onConfirm={() => goTo(leaveTo.shift)}
+          />
+        )}
+
+        {shiftToDelete && (
+          <ConfirmDialog
+            title="Delete this shift?"
+            message="It disappears from everyone's schedule. This can't be undone."
+            confirmText="Delete shift"
+            danger
+            onClose={() => setShiftToDelete(null)}
+            onConfirm={handleDelete}
+          />
+        )}
+
+        {isConfirmingMove && (
+          <ConfirmDialog
+            title="Move this shift?"
+            message="Everyone on it will see the new time."
+            confirmText="Move shift"
+            onClose={() => {
+              setIsConfirmingMove(false);
+              setPendingShift(null);
+            }}
+            onConfirm={handleConfirmUpdate}
+          />
         )}
       </div>
-
-      {!isDocked && editor && (
-        <Dialog title={editorTitle} onClose={() => openShift(null)} sheet>
-          {isReadOnly ? <div className="overflow-y-auto">{editor}</div> : editor}
-        </Dialog>
-      )}
-
-      {leaveTo && (
-        <ConfirmDialog
-          title="Leave without saving?"
-          message="The changes you made to this shift will be lost."
-          confirmText="Leave"
-          cancelText="Keep editing"
-          onClose={() => setLeaveTo(null)}
-          onConfirm={() => goTo(leaveTo.shift)}
-        />
-      )}
-
-      {shiftToDelete && (
-        <ConfirmDialog
-          title="Delete this shift?"
-          message="It disappears from everyone's schedule. This can't be undone."
-          confirmText="Delete shift"
-          danger
-          onClose={() => setShiftToDelete(null)}
-          onConfirm={handleDelete}
-        />
-      )}
-
-      {isConfirmingMove && (
-        <ConfirmDialog
-          title="Move this shift?"
-          message="Everyone on it will see the new time."
-          confirmText="Move shift"
-          onClose={() => {
-            setIsConfirmingMove(false);
-            setPendingShift(null);
-          }}
-          onConfirm={handleConfirmUpdate}
-        />
-      )}
-    </div>
+    </PlaceProvider>
   );
 };
 

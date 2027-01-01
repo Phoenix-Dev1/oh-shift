@@ -1,7 +1,14 @@
+"use client";
+
+import { useMemo } from "react";
+import { addHours, startOfDay } from "date-fns";
+import { useIsClient, usePlace } from "../context/PlaceContext";
 import { skyGradient } from "../libs/sky";
 
 interface SkyBarProps {
   startHour: number;
+  /** Whose sunrise and sunset to show. Left out: today's. */
+  day?: Date;
   /** Hours since midnight. The end may go past 24. Left out: no shift on the bar. */
   from?: number;
   to?: number;
@@ -10,7 +17,14 @@ interface SkyBarProps {
 const hourLabel = (hour: number) => `${String(hour % 24).padStart(2, "0")}:00`;
 
 /** One business day from left to right, with the shift marked on it. */
-const SkyBar = ({ startHour, from, to }: SkyBarProps) => {
+const SkyBar = ({ startHour, day, from, to }: SkyBarProps) => {
+  const place = usePlace();
+  const isClient = useIsClient();
+  const date = startOfDay(day ?? new Date()).getTime();
+  const background = useMemo(
+    () => (isClient ? skyGradient(addHours(date, startHour), place, "90deg") : undefined),
+    [isClient, date, startHour, place]
+  );
   const left = from === undefined ? 0 : (from - startHour + 24) % 24;
   const width = from === undefined || to === undefined ? 0 : Math.min(to - from, 24 - left);
 
@@ -18,7 +32,7 @@ const SkyBar = ({ startHour, from, to }: SkyBarProps) => {
     <div>
       <div
         className="relative h-12 overflow-hidden rounded-xl"
-        style={{ background: skyGradient(startHour, "90deg") }}
+        style={{ background }}
       >
         {width > 0 && (
           <div

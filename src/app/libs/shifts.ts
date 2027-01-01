@@ -1,6 +1,8 @@
 import { addDays, addHours, differenceInMinutes, format, parseISO, startOfDay } from "date-fns";
 import { Shift } from "../types";
 import { Period } from "./periods";
+import { Place } from "./places";
+import { isSunUp } from "./sun";
 
 type Times = Pick<Shift, "startTime" | "endTime" | "allDay">;
 
@@ -11,10 +13,13 @@ export const timeRange = ({ startTime, endTime, allDay }: Times) =>
     ? "All day"
     : `${format(parseISO(startTime), "HH:mm")} to ${format(parseISO(endTime), "HH:mm")}`;
 
-/** Shifts that start in the evening or at night are drawn dark on the board. */
-export const isNightShift = ({ startTime, allDay }: Times) => {
-  const hour = parseISO(startTime).getHours();
-  return !allDay && (hour >= 17 || hour < 5);
+/**
+ * Shifts that start in the dark are drawn dark on the board. A shift that starts
+ * within an hour before sunrise counts as a day shift.
+ */
+export const isNightShift = ({ startTime, allDay }: Times, place: Place) => {
+  const start = parseISO(startTime);
+  return !allDay && !isSunUp(start, place) && !isSunUp(addHours(start, 1), place);
 };
 
 /** Shifts that start inside the period, where each day begins at startHour. */

@@ -2,6 +2,8 @@
 
 import { Shift } from "../../../types";
 import { shiftTitle, timeRange } from "../../../libs/shifts";
+import { usePlace } from "../../../context/PlaceContext";
+import { sunEvents } from "../../../libs/sun";
 import { format, parseISO } from "date-fns";
 
 interface BoardOverviewProps {
@@ -32,11 +34,22 @@ const ShiftList = ({ shifts, onOpen, withDay }: { shifts: Shift[]; onOpen: (shif
   </ul>
 );
 
+const NextSun = () => {
+  const [next] = sunEvents(new Date(), usePlace());
+  if (!next) return null;
+  return (
+    <p className="text-sm text-soft">
+      {next.rises ? "Sunrise" : "Sunset"} at {format(next.at, "HH:mm")}
+    </p>
+  );
+};
+
 /** What the side panel shows while no shift is open. */
 const BoardOverview = ({ today, empty, isReadOnly, onOpen }: BoardOverviewProps) => (
   <div className="space-y-6 p-6">
     <section>
       <h2 className="text-xl font-bold">Today</h2>
+      <NextSun />
       {today.length > 0 ? (
         <ShiftList shifts={today} onOpen={onOpen} />
       ) : (

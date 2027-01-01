@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import getCurrentUser from "../../actions/getCurrentUser";
+import getWorkplace from "../../actions/getWorkplace";
 import MyShifts from "./components/MyShifts";
 
 export default async function MyShiftsPage() {
@@ -10,6 +11,7 @@ export default async function MyShiftsPage() {
   return (
     <MyShifts
       firstName={user.name?.trim().split(/\s+/)[0] ?? ""}
+      city={await getWorkplace(user)}
       startHour={user.businessDayStartHour ?? 7}
     />
   );

@@ -18,6 +18,7 @@ import {
   shiftTitle,
   timeRange,
 } from "../../../libs/shifts";
+import { PlaceProvider, usePlace } from "../../../context/PlaceContext";
 import { monthPeriod } from "../../../libs/periods";
 import { Employee, Shift } from "../../../types";
 
@@ -63,7 +64,7 @@ const ShiftCard = ({ shift, me, startHour }: { shift: Shift; me: string; startHo
     <section className="card mb-4 p-6">
       <h2 className="text-xl font-bold">{shiftTitle(shift)}</h2>
       <p className="mb-4 text-soft">{timeRange(shift)}</p>
-      {!shift.allDay && <SkyBar startHour={startHour} from={from} to={from + hoursOf(shift)} />}
+      {!shift.allDay && <SkyBar startHour={startHour} day={start} from={from} to={from + hoursOf(shift)} />}
       <h3 className="mt-5 font-semibold">
         {others.length ? "Working with you" : "You are on your own so far"}
       </h3>
@@ -86,7 +87,16 @@ const ShiftCard = ({ shift, me, startHour }: { shift: Shift; me: string; startHo
   );
 };
 
-export default function MyShifts({ firstName, startHour }: MyShiftsProps) {
+export default function MyShifts({ city, ...props }: MyShiftsProps & { city: string | null }) {
+  return (
+    <PlaceProvider city={city}>
+      <MyShiftsContent {...props} />
+    </PlaceProvider>
+  );
+}
+
+function MyShiftsContent({ firstName, startHour }: MyShiftsProps) {
+  const place = usePlace();
   const [state, setState] = useState<State>({ status: "loading" });
   const [pickedDay, setPickedDay] = useState<Date | null>(null);
 
@@ -142,7 +152,7 @@ export default function MyShifts({ firstName, startHour }: MyShiftsProps) {
   const day = pickedDay ?? nextDay ?? startOfToday();
   const onDay = shiftsInPeriod(shifts, { start: day, end: addDays(day, 1) }, startHour);
   const first = onDay[0];
-  const night = first ? isNightShift(first) : false;
+  const night = first ? isNightShift(first, place) : false;
   const month = shiftsInPeriod(shifts, monthPeriod(day), startHour);
   const hours = month.reduce((sum, shift) => sum + hoursOf(shift), 0);
 

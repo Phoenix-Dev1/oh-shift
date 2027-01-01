@@ -76,7 +76,7 @@ const ShiftDetails = ({ shift, startHour }: { shift: Shift; startHour: number })
           {format(start, "EEEE, MMM d")}, {timeRange(shift)}
         </p>
       </div>
-      {!shift.allDay && <SkyBar startHour={startHour} from={from} to={from + hoursOf(shift)} />}
+      {!shift.allDay && <SkyBar startHour={startHour} day={start} from={from} to={from + hoursOf(shift)} />}
       {shift.employees.length === 0 ? (
         <p className="text-soft">Nobody is on this shift yet.</p>
       ) : (
@@ -316,7 +316,7 @@ const ShiftForm: React.FC<ShiftEditorProps> = ({
                   />
                 </div>
               </div>
-              <SkyBar startHour={startHour} from={from} to={to} />
+              <SkyBar startHour={startHour} day={validDay ? day : undefined} from={from} to={to} />
             </>
           )}
         </div>

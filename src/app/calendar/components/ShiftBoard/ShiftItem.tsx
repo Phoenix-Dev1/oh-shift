@@ -6,6 +6,7 @@ import { Star, Trash2 } from "lucide-react";
 import { format, parseISO, addMinutes } from "date-fns";
 import { useDraggable } from "@dnd-kit/core";
 import { isNightShift, shiftTitle, timeRange } from "../../../libs/shifts";
+import { usePlace } from "../../../context/PlaceContext";
 import { HOUR_HEIGHT } from "../../libs/calendarUtils";
 
 export interface DraggedShift {
@@ -124,7 +125,7 @@ const ShiftItem: React.FC<ShiftItemProps> = ({
   };
 
   const empty = shift.employees.length === 0;
-  const night = isNightShift(shift);
+  const night = isNightShift(shift, usePlace());
   const people = [...shift.employees].sort(
     (a, b) => Number(b.id === shift.shiftLeadId) - Number(a.id === shift.shiftLeadId)
   );
