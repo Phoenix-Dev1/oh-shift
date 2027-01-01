@@ -16,9 +16,16 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const [theme, setTheme] = useState<Theme | null>(null);
 
   useEffect(() => {
-    setTheme(
-      document.documentElement.classList.contains("dark") ? "dark" : "light"
-    );
+    let dark = document.documentElement.classList.contains("dark");
+    try {
+      dark = localStorage.getItem("theme") === "dark";
+    } catch {
+      // Storage can be blocked. Keep what the page shows.
+    }
+    // The script before the first paint did this already. It is done again because
+    // React resets <html> when it has to rebuild the page.
+    document.documentElement.classList.toggle("dark", dark);
+    setTheme(dark ? "dark" : "light");
   }, []);
 
   const toggleTheme = () => {

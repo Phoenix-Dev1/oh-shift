@@ -8,12 +8,13 @@ const ToastProvider = () => {
 
   return (
     <Toaster 
-      position="bottom-right" 
+      position="bottom-right"
+      mobileOffset={{ bottom: 80 }}
       richColors 
       expand={false}
       theme={theme || "light"}
       toastOptions={{
-        className: "border border-slate-200 dark:border-slate-800 shadow-lg font-sans",
+        className: "font-sans !rounded-xl",
       }}
     />
   );

@@ -1,172 +1,151 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --background: 0 0% 100%;
-  --foreground: 222.2 84% 4.9%;
-  --card: 0 0% 100%;
-  --card-foreground: 222.2 84% 4.9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 222.2 84% 4.9%;
-  --primary: 221.2 83.2% 53.3%;
-  --primary-foreground: 210 40% 98%;
-  --secondary: 210 40% 96.1%;
-  --secondary-foreground: 222.2 47.4% 11.2%;
-  --muted: 210 40% 96.1%;
-  --muted-foreground: 215.4 16.3% 46.9%;
-  --accent: 210 40% 96.1%;
-  --accent-foreground: 222.2 47.4% 11.2%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 210 40% 98%;
-  --border: 214.3 31.8% 91.4%;
-  --input: 214.3 31.8% 91.4%;
-  --ring: 221.2 83.2% 53.3%;
-  --radius: 0.75rem;
+  --nav: 4rem;
 
-  /* Custom Palette for Oh-Shift */
-  --bg-main: #ffffff;
-  --bg-subtle: #f8fafc;
-  --text-main: #0f172a;
-  --text-muted: #64748b;
-  --border-subtle: #e2e8f0;
-  --primary-action: #6366f1; /* Indigo 500 */
-  --primary-hover: #4f46e5; /* Indigo 600 */
+  --page: #ffffff;
+  --panel: #ffffff;
+  --ink: #171a3d;
+  --soft: #565a7c;
+  --line: #e4e5ee;
+  --pick: #fff1e2;
+  --action: #171a3d;
+  --on-action: #ffffff;
+  --accent: #b83a0c;
+  --danger: #b42318;
+
+  /* The sky, by time of day. libs/sky.ts puts these in order. */
+  --sky-dawn: #ffc79c;
+  --sky-morning: #ffe9bf;
+  --sky-noon: #ddf1ff;
+  --sky-afternoon: #bfe0ff;
+  --sky-sunset: #ffc9a3;
+  --sky-dusk: #8b72b8;
+  --sky-evening: #2b2f6e;
+  --sky-night: #171a3d;
+
+  color-scheme: light;
 }
 
 .dark {
-  --background: 222.2 84% 4.9%;
-  --foreground: 210 40% 98%;
-  --card: 222.2 84% 4.9%;
-  --card-foreground: 210 40% 98%;
-  --popover: 222.2 84% 4.9%;
-  --popover-foreground: 210 40% 98%;
-  --primary: 217.2 91.2% 59.8%;
-  --primary-foreground: 222.2 47.4% 11.2%;
-  --secondary: 217.2 32.6% 17.5%;
-  --secondary-foreground: 210 40% 98%;
-  --muted: 217.2 32.6% 17.5%;
-  --muted-foreground: 215 20.2% 65.1%;
-  --accent: 217.2 32.6% 17.5%;
-  --accent-foreground: 210 40% 98%;
-  --destructive: 0 62.8% 30.6%;
-  --destructive-foreground: 210 40% 98%;
-  --border: 217.2 32.6% 17.5%;
-  --input: 217.2 32.6% 17.5%;
-  --ring: 224.3 76.3% 48%;
+  --page: #0e1029;
+  --panel: #171a3d;
+  --ink: #f3f3fb;
+  --soft: #b3b6d6;
+  --line: #2b2f5c;
+  --pick: #2b2f5c;
+  --action: #ffb27a;
+  --on-action: #171a3d;
+  --accent: #ffb27a;
+  --danger: #ff9b8f;
 
-  --bg-main: #0f172a;
-  --bg-subtle: #1e293b;
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --border-subtle: #334155;
-}
+  --sky-dawn: #b87556;
+  --sky-morning: #a88f62;
+  --sky-noon: #4f7fa3;
+  --sky-afternoon: #3c6a97;
+  --sky-sunset: #a5644e;
+  --sky-dusk: #54437f;
+  --sky-evening: #1d2054;
+  --sky-night: #0b0d24;
 
-body {
-  font-family: 'Inter', sans-serif;
-  @apply bg-white text-slate-900 antialiased;
-}
-
-.dark body {
-  @apply bg-slate-950 text-slate-50;
+  color-scheme: dark;
 }
 
 @layer base {
-  /* Global Focus States */
+  body {
+    @apply bg-page text-ink font-sans antialiased;
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
   :focus-visible {
-    @apply outline-none ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-slate-950 transition-all;
+    @apply outline outline-[3px] outline-offset-2 outline-ember;
   }
 
-  /* Interactive Elements */
-  a, button, input, select, textarea {
-    @apply focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950;
-  }
-}
-
-/* Bento Grid Card */
-.bento-card {
-  @apply bg-white border border-slate-200 rounded-xl p-6 shadow-sm transition-all duration-300;
-}
-
-.bento-card:hover {
-  @apply shadow-md border-slate-300;
-}
-
-.dark .bento-card {
-  @apply bg-slate-900 border-slate-800;
-}
-
-.dark .bento-card:hover {
-  @apply border-slate-700;
-}
-
-/* FullCalendar Customization */
-.fc {
-  @apply border-none font-sans;
-}
-
-.fc-theme-standard td, .fc-theme-standard th {
-  @apply border-slate-100;
-}
-
-.dark .fc-theme-standard td, .dark .fc-theme-standard th {
-  @apply border-slate-800;
-}
-
-.fc-event {
-  @apply rounded-md border-none px-2 py-1 shadow-sm font-medium transition-transform active:scale-95;
-}
-
-.fc-day-today {
-  @apply bg-indigo-50/50 !important;
-}
-
-.dark .fc-day-today {
-  @apply bg-indigo-900/20 !important;
-}
-
-/* Custom Scrollbar */
-@layer base {
-  /* Webkit browsers (Chrome, Safari, Edge) */
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  ::-webkit-scrollbar-track {
-    @apply bg-transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    @apply bg-slate-300 rounded-full;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    @apply bg-slate-400;
-  }
-
-  /* Dark mode support for Webkit */
-  .dark ::-webkit-scrollbar-track {
-    @apply bg-transparent;
-  }
-
-  .dark ::-webkit-scrollbar-thumb {
-    @apply bg-slate-800 rounded-full border-[1px] border-slate-700;
-  }
-
-  .dark ::-webkit-scrollbar-thumb:hover {
-    @apply bg-slate-700;
-  }
-
-  /* Firefox */
   * {
     scrollbar-width: thin;
-    scrollbar-color: theme('colors.slate.300') transparent;
+    scrollbar-color: var(--line) transparent;
   }
+}
 
-  .dark * {
-    scrollbar-color: theme('colors.slate.800') transparent;
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 font-semibold transition-[background-color,opacity,transform] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-main {
+    @apply btn bg-action text-on-action hover:opacity-90;
+  }
+  .btn-quiet {
+    @apply btn border border-line hover:bg-pick;
+  }
+  .btn-danger {
+    @apply btn bg-[#b42318] text-white hover:bg-[#961c13];
+  }
+  .icon-btn {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-pick;
+  }
+  .field {
+    @apply block min-h-11 w-full rounded-xl border border-line bg-page px-3.5 text-ink placeholder:text-soft disabled:opacity-60;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-semibold;
+  }
+  .card {
+    @apply rounded-[20px] border border-line bg-panel;
+  }
+  /* One choice out of a few, side by side. */
+  .segments {
+    @apply inline-flex rounded-full border border-line p-1;
+  }
+  .segment {
+    @apply min-h-9 rounded-full px-4 text-sm font-medium transition-colors hover:bg-pick aria-pressed:bg-action aria-pressed:text-on-action;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes heart {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
+  }
+  50% {
+    opacity: 1;
+  }
+  99% {
+    opacity: 0;
+    transform: translate(var(--x), -2.25rem) scale(0.4);
+  }
+}
+.rise {
+  animation: rise 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.fade {
+  animation: fade 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -1,10 +1,10 @@
-import DashboardSkeleton from "./manager/components/DashboardSkeleton";
+import RowsSkeleton from "../components/RowsSkeleton";
 
-// Stays inside the dashboard, so the sidebar doesn't disappear between pages.
+// Same place as the page that follows, so nothing jumps when it arrives.
 export default function DashboardLoading() {
   return (
-    <div className="p-6 sm:p-8 lg:p-10 max-w-7xl mx-auto">
-      <DashboardSkeleton />
+    <div className="pt-20">
+      <RowsSkeleton />
     </div>
   );
 }

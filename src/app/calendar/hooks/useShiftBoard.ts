@@ -138,6 +138,7 @@ export const useShiftBoard = (role: Role) => {
     viewMode,
     setViewMode,
     currentDate,
+    setCurrentDate,
     handleToday: () => setCurrentDate(new Date()),
     handlePrevious: () => step(-1),
     handleNext: () => step(1),

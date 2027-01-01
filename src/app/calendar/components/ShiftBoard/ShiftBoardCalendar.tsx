@@ -18,11 +18,15 @@ import {
 import { 
   generateWeekDays, 
   generateMonthDays,
-  calculateShiftPosition 
+  calculateShiftPosition,
+  HOUR_HEIGHT,
 } from "../../libs/calendarUtils";
 import { Shift } from "../../../types";
 import ShiftItem, { DraggedShift } from "./ShiftItem";
 import DroppableCell from "./DroppableCell";
+import NowLine from "./NowLine";
+import { skyGradient } from "../../../libs/sky";
+import { businessDay, isNightShift, shiftTitle } from "../../../libs/shifts";
 import { ViewMode } from "../../hooks/useShiftBoard";
 import { 
   DndContext, 
@@ -36,7 +40,12 @@ import {
   DragStartEvent
 } from "@dnd-kit/core";
 
-const HOUR_HEIGHT = 64;
+const pillColors = (shift: Shift) =>
+  shift.employees.length === 0
+    ? "bg-peach text-rust"
+    : isNightShift(shift)
+      ? "bg-night text-white"
+      : "bg-[#DDF1FF] text-midnight";
 
 interface DropTarget {
   type: "slot" | "allday";
@@ -54,6 +63,7 @@ interface ShiftBoardCalendarProps {
   onDateSelect: (start: Date, end: Date, allDay?: boolean) => void;
   businessDayStartHour?: number;
   isReadOnly?: boolean;
+  selectedId?: string;
 }
 
 const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
@@ -67,6 +77,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
   onDateSelect,
   businessDayStartHour = 7,
   isReadOnly = false,
+  selectedId,
 }) => {
   const baseDate = currentDate;
   
@@ -76,7 +87,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
     return generateWeekDays(baseDate);
   }, [viewMode, baseDate]);
 
-  // Phase 1: The Business Hours Array
+  // The 24 hours of a business day, in order
   const BUSINESS_HOURS = useMemo(() => Array.from({ length: 24 }, (_, i) => (i + businessDayStartHour) % 24), [businessDayStartHour]);
   const [active, setActive] = useState<DraggedShift | null>(null);
   const [selection, setSelection] = React.useState<{
@@ -198,66 +209,127 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
     return isSameDay(parseISO(shiftDateStr), dayDate);
   };
 
-  // Month View Specific Rendering
   if (viewMode === 'month') {
     return (
       <DndContext id="shift-board" sensors={sensors}>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden flex flex-col h-[800px]">
-          {/* Day Headers */}
-          <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
-              <div key={d} className="p-3 text-center border-r border-slate-200 dark:border-slate-800 last:border-r-0">
-                <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em]">{d}</span>
-              </div>
-            ))}
-          </div>
+        <div className="grid grid-cols-7 pb-2">
+          {days.slice(0, 7).map((day) => (
+            <span key={day.toISOString()} className="px-2 text-soft">{format(day, "EEE")}</span>
+          ))}
+        </div>
+        <div className="card grid grid-cols-7 gap-px overflow-hidden bg-line">
+          {days.map((day) => {
+            const dayShifts = shifts.filter(s => isShiftOnDay(s.startTime, day));
+            const isToday = isSameDay(day, new Date());
 
-          {/* Month Grid */}
-          <div className="flex-1 grid grid-cols-7 grid-rows-6">
-            {days.map((day) => {
-              const isCurrentMonth = isSameMonth(day, baseDate);
-              const dayShifts = shifts.filter(s => isShiftOnDay(s.startTime, day));
-              
-              return (
-                <DroppableCell 
-                  key={`monthday-${day.toISOString()}`}
-                  id={`monthday-${day.toISOString()}`}
-                  data={{ type: "allday", day }}
-                  onClick={() => !isReadOnly && onDateSelect(startOfDay(day), endOfDay(day), true)}
-                  className={`border-r border-b border-slate-100 dark:border-slate-800 p-2 flex flex-col gap-1 transition-colors min-h-0 ${
-                    !isReadOnly ? "hover:bg-slate-50 dark:hover:bg-slate-800/30 cursor-pointer" : "cursor-default"
-                  } ${
-                    !isCurrentMonth ? "opacity-30 bg-slate-50/50 dark:bg-slate-900/50" : ""
-                  }`}
-                >
-                  <span className={`text-[10px] font-bold ${isSameDay(day, new Date()) ? "text-indigo-600 dark:text-indigo-400" : "text-slate-400"}`}>
-                    {format(day, "d")}
-                  </span>
-                  <div className="flex flex-col gap-1 overflow-hidden">
-                    {dayShifts.slice(0, 3).map(s => (
-                      <div 
-                        key={s.id}
-                        onClick={(e) => { e.stopPropagation(); onEventClick(s); }}
-                        className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 text-[9px] font-bold text-indigo-700 dark:text-indigo-400 truncate cursor-pointer hover:border-indigo-500/50 transition-all"
-                      >
-                        {s.title || "Shift"}
-                      </div>
-                    ))}
-                    {dayShifts.length > 3 && (
-                      <span className="text-[8px] font-black text-slate-400 pl-1">+{dayShifts.length - 3} more</span>
-                    )}
-                  </div>
-                </DroppableCell>
-              );
-            })}
-          </div>
+            return (
+              <DroppableCell
+                key={day.toISOString()}
+                id={`monthday-${day.toISOString()}`}
+                data={{ type: "allday", day }}
+                onClick={() => !isReadOnly && onDateSelect(startOfDay(day), endOfDay(day), true)}
+                className={`flex min-h-[124px] min-w-0 flex-col gap-1 p-2 ${
+                  isReadOnly ? "" : "cursor-pointer hover:bg-pick"
+                } ${isSameMonth(day, baseDate) ? "bg-panel" : "bg-page text-soft"}`}
+              >
+                <span className={`grid h-7 w-7 place-items-center rounded-full text-sm font-semibold ${isToday ? "bg-action text-on-action" : ""}`}>
+                  {format(day, "d")}
+                </span>
+                {dayShifts.slice(0, 3).map(s => (
+                  <button
+                    key={s.id}
+                    onClick={(e) => { e.stopPropagation(); onEventClick(s); }}
+                    className={`truncate rounded-md px-2 py-0.5 text-left text-[13px] font-medium ${pillColors(s)}`}
+                  >
+                    {shiftTitle(s)}
+                  </button>
+                ))}
+                {dayShifts.length > 3 && (
+                  <span className="pl-2 text-[13px] text-soft">{dayShifts.length - 3} more</span>
+                )}
+              </DroppableCell>
+            );
+          })}
         </div>
       </DndContext>
     );
   }
 
-  // Day/Week View Rendering
-  const gridColsClass = viewMode === 'day' ? "grid-cols-[80px_1fr]" : "grid-cols-[80px_repeat(7,1fr)]";
+  const columns = { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` };
+  const today = businessDay(new Date(), businessDayStartHour);
+
+  const layOutDay = (day: Date) => {
+    const dayShifts = shifts.filter((shift) => {
+      const opStart = addHours(startOfDay(day), businessDayStartHour);
+      const opEnd = addHours(opStart, 24);
+
+      const overlap = areIntervalsOverlapping(
+        { start: parseISO(shift.startTime), end: parseISO(shift.endTime) },
+        { start: opStart, end: opEnd }
+      );
+      return overlap && shift.allDay !== true;
+    });
+
+    // Shifts that overlap share the width of the column
+    const sortedShifts = [...dayShifts].sort((a, b) => 
+      parseISO(a.startTime).getTime() - parseISO(b.startTime).getTime()
+    );
+
+    const clusters: Shift[][] = [];
+    sortedShifts.forEach(shift => {
+      let placed = false;
+      for (const cluster of clusters) {
+        const overlaps = cluster.some(s => 
+          areIntervalsOverlapping(
+            { start: parseISO(s.startTime), end: parseISO(s.endTime) },
+            { start: parseISO(shift.startTime), end: parseISO(shift.endTime) }
+          )
+        );
+        if (overlaps) {
+          cluster.push(shift);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) clusters.push([shift]);
+    });
+
+    const processedShifts: (Shift & { overlapCount: number; overlapIndex: number })[] = [];
+    const colIdxMap = new Map<string, number>();
+    clusters.forEach(cluster => {
+      const columns: Shift[][] = [];
+      cluster.forEach(shift => {
+        let colIdx = 0;
+        while (true) {
+          if (!columns[colIdx]) {
+            columns[colIdx] = [shift];
+            break;
+          }
+          const overlapsInCol = columns[colIdx].some(s => 
+            areIntervalsOverlapping(
+              { start: parseISO(s.startTime), end: parseISO(s.endTime) },
+              { start: parseISO(shift.startTime), end: parseISO(shift.endTime) }
+            )
+          );
+          if (!overlapsInCol) {
+            columns[colIdx].push(shift);
+            break;
+          }
+          colIdx++;
+        }
+        colIdxMap.set(shift.id, colIdx);
+      });
+      const overlapCount = columns.length;
+      cluster.forEach(shift => {
+        processedShifts.push({
+          ...shift,
+          overlapCount,
+          overlapIndex: colIdxMap.get(shift.id) || 0
+        });
+      });
+    });
+    return processedShifts;
+  };
 
   return (
     <DndContext 
@@ -268,239 +340,150 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
       onDragCancel={() => setActive(null)}
       onDragEnd={handleDragEnd}
     >
-      <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden flex flex-col h-[800px] ${selection.active ? "touch-none select-none" : ""}`}>
-        {/* Grid Header */}
-        <div className={`grid ${gridColsClass} border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 sticky top-0 z-20 overflow-y-scroll [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-transparent`}>
-          <div className="p-4 border-r border-slate-200 dark:border-slate-800" />
-          {days.map((day) => (
-            <div 
-              key={day.toISOString()} 
-              className="p-4 text-center border-r border-slate-200 dark:border-slate-800 last:border-r-0"
-            >
-              <p className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em]">
-                {format(day, "EEE")}
-              </p>
-              <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                {format(day, "MMM d")}
-              </p>
+      <div className={`grid grid-cols-[48px_minmax(0,1fr)] sm:grid-cols-[56px_minmax(0,1fr)] ${selection.active ? "touch-none select-none" : ""}`}>
+        {viewMode === "week" && (
+          <div className="sticky top-[--nav] z-20 col-span-2 grid grid-cols-subgrid bg-page py-1.5">
+            <div className="col-start-2 grid" style={columns}>
+              {days.map((day) => (
+                <div key={day.toISOString()} className="flex items-center gap-1.5 px-1 text-soft">
+                  {format(day, "EEE")}
+                  <strong
+                    className={`grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-lg ${
+                      isSameDay(day, today) ? "bg-action text-on-action" : "text-ink"
+                    }`}
+                  >
+                    {format(day, "d")}
+                  </strong>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-
-        {/* All Day Row */}
-        <div className={`grid ${gridColsClass} border-b border-slate-200 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-800/10 min-h-[56px] overflow-y-scroll [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-transparent`}>
-          <div className="flex flex-col items-center justify-center border-r border-slate-200 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-900/50">
-            <span className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest leading-tight">All</span>
-            <span className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest leading-tight">Day</span>
           </div>
+        )}
+
+        <span className="self-center text-[13px] leading-tight text-soft">All day</span>
+        <div className="mb-2 grid" style={columns}>
           {days.map((day) => (
-            <DroppableCell 
-              key={`allday-${day.toISOString()}`} 
+            <DroppableCell
+              key={day.toISOString()}
               id={`allday-${day.toISOString()}`}
               data={{ type: "allday", day }}
-              className={`relative border-r border-slate-200 dark:border-slate-800 last:border-r-0 p-1.5 flex flex-col gap-1 min-h-[56px] transition-colors ${!isReadOnly ? "hover:bg-indigo-500/5 cursor-pointer" : "cursor-default"}`}
+              className={`mx-[3px] flex min-h-11 min-w-0 flex-col justify-center gap-1 rounded-xl border border-dashed border-line p-1 ${
+                isReadOnly ? "" : "cursor-pointer hover:bg-pick"
+              }`}
               onClick={() => {
-                if (isReadOnly) return;
-                const start = startOfDay(day);
-                const end = endOfDay(day);
-                onDateSelect(start, end, true);
+                if (!isReadOnly) onDateSelect(startOfDay(day), endOfDay(day), true);
               }}
             >
               {shifts
                 .filter((s) => {
-                  const opStart = startOfDay(day);
-                  const opEnd = addDays(opStart, 1);
-                  
-                  const overlap = areIntervalsOverlapping(
+                  const dayStart = startOfDay(day);
+                  return s.allDay && areIntervalsOverlapping(
                     { start: parseISO(s.startTime), end: parseISO(s.endTime) },
-                    { start: opStart, end: opEnd }
+                    { start: dayStart, end: addDays(dayStart, 1) }
                   );
-                  return s.allDay === true && overlap;
                 })
                 .map((s) => (
-                  <div 
+                  <button
                     key={s.id}
                     onClick={(e) => {
                       e.stopPropagation();
                       onEventClick(s);
                     }}
-                    className="px-2 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-800/50 rounded-lg text-[10px] font-black text-indigo-600 dark:text-indigo-400 cursor-pointer hover:border-indigo-500 transition-all flex items-center justify-between group shadow-sm"
+                    className={`truncate rounded-lg px-2 py-1.5 text-left text-[13px] font-semibold ${pillColors(s)} ${
+                      s.id === selectedId ? "ring-[3px] ring-ember" : ""
+                    }`}
                   >
-                    <span className="truncate uppercase tracking-tighter">{s.title || "Global Event"}</span>
-                    <div className="w-1 h-1 rounded-full bg-indigo-500 shrink-0 ml-1.5" />
-                  </div>
+                    {shiftTitle(s)}
+                  </button>
                 ))}
             </DroppableCell>
           ))}
         </div>
 
-        {/* Grid Body */}
-        <div className="flex-1 overflow-y-scroll relative bg-grid-slate-100 dark:bg-grid-slate-800/50 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-slate-100 dark:[&::-webkit-scrollbar-track]:bg-slate-800/50 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-thumb]:rounded-full">
-          <div className={`grid ${gridColsClass} min-h-full`}>
-            {/* Time Column */}
-            <div className="border-r border-slate-200 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/50 sticky left-0 z-10">
-              {BUSINESS_HOURS.map((hour) => (
-                <div key={hour} className="h-16 flex items-start justify-center pt-2">
-                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-tighter">
-                    {hour}:00
-                  </span>
-                </div>
-              ))}
-            </div>
+        <div className="relative">
+          {BUSINESS_HOURS.map((hour, index) => index % 2 === 0 && (
+            <span
+              key={hour}
+              data-hour={hour}
+              className="absolute right-2.5 text-[13px] tabular-nums text-soft"
+              style={{ top: index * HOUR_HEIGHT - (index ? 10 : 2) }}
+            >
+              {String(hour).padStart(2, "0")}:00
+            </span>
+          ))}
+        </div>
 
-            {/* Day Columns */}
-            {days.map((day) => (
-              <div 
-                key={day.toISOString()} 
-                className="relative border-r border-slate-200 dark:border-slate-800 last:border-r-0 h-full"
-              >
-                {/* Ghost Selection Overlay */}
-                {selection.active && selection.date && isSameDay(day, selection.date) && (
-                  <div 
-                    className="absolute left-1 right-1 bg-indigo-500/20 dark:bg-indigo-500/30 border-2 border-indigo-500/50 rounded-xl pointer-events-none z-40 transition-all duration-75"
-                    style={{
-                      top: `${Math.min(selection.startIndex, selection.endIndex) * 64}px`,
-                      height: `${(Math.abs(selection.endIndex - selection.startIndex) + 1) * 64}px`
+        <div
+          className="relative grid overflow-hidden rounded-[20px]"
+          style={{ ...columns, height: 24 * HOUR_HEIGHT, background: skyGradient(businessDayStartHour) }}
+        >
+          {days.map((day) => (
+            <div key={day.toISOString()} data-day-column className="relative border-l border-white/30 first:border-l-0">
+              {BUSINESS_HOURS.map((hour, index) => {
+                // Hours before the business day starts belong to the next calendar day.
+                const cellDate = addDays(startOfDay(day), hour < businessDayStartHour ? 1 : 0);
+                cellDate.setHours(hour, 0, 0, 0);
+
+                return (
+                  <DroppableCell
+                    key={hour}
+                    id={cellDate.toISOString()}
+                    data={{ type: "slot", day }}
+                    slot
+                    style={{ height: HOUR_HEIGHT }}
+                    onClick={() => {
+                      if (isReadOnly || selectionHandledRef.current) return;
+                      const end = new Date(cellDate);
+                      end.setHours(hour + 1);
+                      onDateSelect(cellDate, end, false);
                     }}
-                  >
-                    <div className="p-3">
-                      <div className="h-4 w-24 bg-indigo-500/30 rounded mb-2 animate-pulse"></div>
-                      <div className="h-3 w-16 bg-indigo-500/20 rounded opacity-50 animate-pulse"></div>
-                    </div>
-                  </div>
-                )}
+                    onPointerDown={(e) => handlePointerDown(e, day, index)}
+                    onPointerEnter={() => handlePointerEnter(day, index)}
+                    className={`border-b border-white/15 ${isReadOnly ? "" : "cursor-cell hover:bg-white/25"}`}
+                  />
+                );
+              })}
 
-                {/* Droppable Slots */}
-                {BUSINESS_HOURS.map((hour) => {
-                  let cellDate = startOfDay(day);
-                  
-                  // Phase 3: Droppable Zone Alignment
-                  // If hour is before businessDayStartHour, it technically belongs to the next calendar day
-                  if (hour < businessDayStartHour) {
-                    cellDate = addDays(cellDate, 1);
-                  }
-                  
-                  cellDate.setHours(hour, 0, 0, 0);
-                  
-                    return (
-                      <DroppableCell 
-                        key={cellDate.toISOString()} 
-                        id={cellDate.toISOString()}
-                        data={{ type: "slot", day }}
-                        onClick={() => {
-                          if (isReadOnly || selectionHandledRef.current) return;
-                          const end = new Date(cellDate);
-                          end.setHours(BUSINESS_HOURS[BUSINESS_HOURS.indexOf(hour)] + 1);
-                          onDateSelect(cellDate, end, false);
-                        }}
-                        onPointerDown={(e) => handlePointerDown(e, day, BUSINESS_HOURS.indexOf(hour))}
-                        onPointerEnter={() => handlePointerEnter(day, BUSINESS_HOURS.indexOf(hour))}
-                        className={`h-16 border-b border-slate-100 dark:border-slate-800/40 last:border-b-0 transition-colors ${!isReadOnly ? "cursor-crosshair" : "cursor-default"}`}
-                      />
-                    );
-                })}
+              {selection.active && selection.date && isSameDay(day, selection.date) && (
+                <div
+                  className="pointer-events-none absolute inset-x-[3px] z-[14] rounded-xl border-2 border-ember bg-white/60"
+                  style={{
+                    top: Math.min(selection.startIndex, selection.endIndex) * HOUR_HEIGHT,
+                    height: (Math.abs(selection.endIndex - selection.startIndex) + 1) * HOUR_HEIGHT,
+                  }}
+                />
+              )}
 
-                {/* Shifts - Filtered by Logical Day bounds */}
-                {(() => {
-                  const dayShifts = shifts.filter((shift) => {
-                    const opStart = addHours(startOfDay(day), businessDayStartHour);
-                    const opEnd = addHours(opStart, 24);
-                    
-                    const overlap = areIntervalsOverlapping(
-                      { start: parseISO(shift.startTime), end: parseISO(shift.endTime) },
-                      { start: opStart, end: opEnd }
-                    );
-                    return overlap && shift.allDay !== true;
-                  });
+              {isSameDay(day, today) && <NowLine startHour={businessDayStartHour} />}
 
-                  // Phase 1: Overlap Calculation Engine
-                  const sortedShifts = [...dayShifts].sort((a, b) => 
-                    parseISO(a.startTime).getTime() - parseISO(b.startTime).getTime()
-                  );
+              {layOutDay(day).map((shift) => {
+                const pos = calculateShiftPosition(shift.startTime, shift.endTime, day, businessDayStartHour);
+                if (!pos) return null;
 
-                  const clusters: Shift[][] = [];
-                  sortedShifts.forEach(shift => {
-                    let placed = false;
-                    for (const cluster of clusters) {
-                      const overlaps = cluster.some(s => 
-                        areIntervalsOverlapping(
-                          { start: parseISO(s.startTime), end: parseISO(s.endTime) },
-                          { start: parseISO(shift.startTime), end: parseISO(shift.endTime) }
-                        )
-                      );
-                      if (overlaps) {
-                        cluster.push(shift);
-                        placed = true;
-                        break;
-                      }
-                    }
-                    if (!placed) clusters.push([shift]);
-                  });
-
-                  const processedShifts: (Shift & { overlapCount: number; overlapIndex: number })[] = [];
-                  const colIdxMap = new Map<string, number>();
-                  clusters.forEach(cluster => {
-                    const columns: Shift[][] = [];
-                    cluster.forEach(shift => {
-                      let colIdx = 0;
-                      while (true) {
-                        if (!columns[colIdx]) {
-                          columns[colIdx] = [shift];
-                          break;
-                        }
-                        const overlapsInCol = columns[colIdx].some(s => 
-                          areIntervalsOverlapping(
-                            { start: parseISO(s.startTime), end: parseISO(s.endTime) },
-                            { start: parseISO(shift.startTime), end: parseISO(shift.endTime) }
-                          )
-                        );
-                        if (!overlapsInCol) {
-                          columns[colIdx].push(shift);
-                          break;
-                        }
-                        colIdx++;
-                      }
-                      colIdxMap.set(shift.id, colIdx);
-                    });
-                    const overlapCount = columns.length;
-                    cluster.forEach(shift => {
-                      processedShifts.push({
-                        ...shift,
-                        overlapCount,
-                        overlapIndex: colIdxMap.get(shift.id) || 0
-                      });
-                    });
-                  });
-
-                  return processedShifts.map((shift) => {
-                    const pos = calculateShiftPosition(shift.startTime, shift.endTime, day, businessDayStartHour);
-                    if (!pos) return null;
-                    
-                    return (
-                      <ShiftItem 
-                        key={`${shift.id}-${day.toISOString()}`}
-                        shift={shift}
-                        day={day}
-                        top={pos.top}
-                        height={pos.height}
-                        isClippedStart={pos.isClippedStart}
-                        isClippedEnd={pos.isClippedEnd}
-                        overlapCount={shift.overlapCount}
-                        overlapIndex={shift.overlapIndex}
-                        isReadOnly={isReadOnly}
-                        onClick={() => onEventClick(shift)}
-                        onResizeEnd={(newEndTime: string) => onEventResize({
-                          ...shift,
-                          endTime: newEndTime
-                        })}
-                        onDelete={() => onEventDelete?.(shift)}
-                      />
-                    );
-                  });
-                })()}
-              </div>
-            ))}
-          </div>
+                return (
+                  <ShiftItem
+                    key={shift.id}
+                    shift={shift}
+                    day={day}
+                    top={pos.top}
+                    height={pos.height}
+                    isClippedStart={pos.isClippedStart}
+                    isClippedEnd={pos.isClippedEnd}
+                    overlapCount={shift.overlapCount}
+                    overlapIndex={shift.overlapIndex}
+                    isReadOnly={isReadOnly}
+                    isSelected={shift.id === selectedId}
+                    onClick={() => onEventClick(shift)}
+                    onResizeEnd={(newEndTime: string) => onEventResize({
+                      ...shift,
+                      endTime: newEndTime
+                    })}
+                    onDelete={() => onEventDelete?.(shift)}
+                  />
+                );
+              })}
+            </div>
+          ))}
         </div>
       </div>
 

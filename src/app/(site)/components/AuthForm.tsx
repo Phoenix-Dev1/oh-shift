@@ -4,13 +4,10 @@ import { useState, useEffect } from "react";
 import { FieldValues, SubmitHandler, useForm } from "react-hook-form";
 import { BsGithub, BsGoogle } from "react-icons/bs";
 import Input from "../../components/inputs/Input";
-import Button from "../../components/Button";
-import AuthSocialButton from "./AuthSocialButton";
+import Loading from "../../loading";
 import { signIn, useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
-import { Calendar } from "lucide-react";
 
 type Variant = "LOGIN" | "REGISTER";
 
@@ -56,7 +53,7 @@ const AuthForm = () => {
         });
         if (!response.ok) {
           const body = await response.json().catch(() => null);
-          toast.error(body?.error || "Registration failed. Try again.");
+          toast.error(body?.error || "Could not create the account. Try again.");
           setIsLoading(false);
           return;
         }
@@ -83,141 +80,83 @@ const AuthForm = () => {
   const socialAction = (action: string) => {
     setIsLoading(true);
     signIn(action).catch(() => {
-      toast.error("Authentication failed");
+      toast.error("Could not sign in. Try again.");
       setIsLoading(false);
     });
   };
 
-  // Show full-screen overlay as soon as we know we're redirecting
-  const showOverlay = isRedirecting;
+  const isNew = variant === "REGISTER";
+
+  if (isRedirecting) return <Loading />;
 
   return (
-    <motion.div layout className="relative space-y-6">
-      {/* Full-Screen Redirecting Overlay — triggered by isRedirecting, not session state */}
-      <AnimatePresence>
-        {showOverlay && (
-          <motion.div
-            key="auth-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.15 }}
-            className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-white dark:bg-slate-950"
-          >
-            <div className="flex flex-col items-center gap-6">
-              <div className="relative">
-                <div className="w-16 h-16 border-[3px] border-slate-200 dark:border-slate-800 border-t-indigo-600 rounded-full animate-spin" />
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <Calendar className="w-6 h-6 text-indigo-600" />
-                </div>
-              </div>
-              <div className="text-center space-y-1">
-                <p className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">
-                  Preparing your workspace
-                </p>
-                <p className="text-xs text-slate-400">
-                  Loading your schedule...
-                </p>
-              </div>
-            </div>
-          </motion.div>
+    <>
+      <h1 className="text-[34px] font-bold leading-tight tracking-tight">
+        {isNew ? "Create your account" : "Sign in"}
+      </h1>
+      {!isNew && (
+        <p className="mt-1 text-soft">A demo account is filled in, so you can look around.</p>
+      )}
+
+      <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)}>
+        {isNew && (
+          <Input
+            id="name"
+            label="Name"
+            register={register}
+            errors={errors}
+            disabled={isLoading}
+            required
+          />
         )}
-      </AnimatePresence>
-
-      <motion.form
-        layout
-        className="space-y-4"
-        onSubmit={handleSubmit(onSubmit)}
-      >
-        <AnimatePresence>
-          {variant === "REGISTER" && (
-            <motion.div
-              key="name-field"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <div className="pb-4">
-                <Input
-                  id="name"
-                  label="Full Name"
-                  register={register}
-                  errors={errors}
-                  disabled={isLoading}
-                  required
-                />
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         <Input
           id="email"
-          label="Email Address"
+          label="Email"
           type="email"
           register={register}
           errors={errors}
           disabled={isLoading}
           required
         />
-
         <Input
           id="password"
           label="Password"
           type="password"
+          autoComplete={isNew ? "new-password" : "current-password"}
           register={register}
           errors={errors}
           disabled={isLoading}
           required
         />
+        <button type="submit" disabled={isLoading} className="btn-main w-full">
+          {isLoading ? "One moment" : isNew ? "Create account" : "Sign in"}
+        </button>
+      </form>
 
-        <motion.div layout className="pt-2">
-          <Button disabled={isLoading || isRedirecting} fullWidth type="submit">
-            {isRedirecting 
-              ? "Redirecting..."
-              : isLoading 
-                ? "Authenticating..." 
-                : variant === "LOGIN" ? "Sign in" : "Create account"}
-          </Button>
-        </motion.div>
-      </motion.form>
+      <div className="my-5 flex items-center gap-3 text-sm text-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+        or
+      </div>
 
-      <motion.div layout>
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-slate-200 dark:border-slate-800" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase tracking-wider font-semibold">
-            <span className="px-3 bg-white dark:bg-slate-900 text-slate-400">
-              Social Authentication
-            </span>
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" disabled={isLoading} onClick={() => socialAction("google")} className="btn-quiet">
+          <BsGoogle aria-hidden="true" /> Google
+        </button>
+        <button type="button" disabled={isLoading} onClick={() => socialAction("github")} className="btn-quiet">
+          <BsGithub aria-hidden="true" /> GitHub
+        </button>
+      </div>
 
-        <div className="grid grid-cols-2 gap-3 mt-6">
-          <AuthSocialButton
-            icon={BsGithub}
-            onClick={() => socialAction("github")}
-          />
-          <AuthSocialButton
-            icon={BsGoogle}
-            onClick={() => socialAction("google")}
-          />
-        </div>
-
-        <div className="text-center pt-6 mt-6 border-t border-slate-100 dark:border-slate-800">
-          <p className="text-sm text-slate-500">
-            {variant === "LOGIN" ? "No account yet?" : "Already have an account?"}{" "}
-            <button
-              onClick={toggleVariant}
-              className="text-indigo-600 hover:text-indigo-500 font-semibold transition-colors"
-            >
-              {variant === "LOGIN" ? "Join Oh-Shift" : "Sign in here"}
-            </button>
-          </p>
-        </div>
-      </motion.div>
-    </motion.div>
+      <p className="mt-6 text-soft">
+        {isNew ? "Already have an account?" : "New here?"}{" "}
+        <button
+          type="button"
+          onClick={toggleVariant}
+          className="min-h-11 font-semibold text-ink underline decoration-ember decoration-2 underline-offset-4"
+        >
+          {isNew ? "Sign in" : "Create an account"}
+        </button>
+      </p>
+    </>
   );
 };
 

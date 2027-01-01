@@ -1,117 +1,57 @@
-"use client";
-
 import AuthForm from "./components/AuthForm";
-import ThemeToggle from "./components/ThemeToggle";
-import { Calendar, ShieldCheck } from "lucide-react";
-import { motion } from "framer-motion";
-import Image from "next/image";
+import Logo from "../components/Logo";
+import SkyScene from "../components/SkyScene";
+import ThemeToggle from "../components/ThemeToggle";
+
+const SHIFTS = [
+  { title: "Opening", time: "07:00 to 13:00", look: "bg-white text-midnight", place: "left-[10%] top-[16%]" },
+  { title: "Delivery", time: "12:00 to 18:00", look: "bg-white text-midnight", place: "left-[38%] top-[32%]" },
+  { title: "Late bar", time: "18:00 to 02:00", look: "bg-night text-white", place: "left-[16%] top-[50%]" },
+];
+
+const Scene = ({ night }: { night: boolean }) => (
+  <>
+    <SkyScene night={night} />
+    {SHIFTS.map(({ title, time, look, place }) => (
+      <div
+        key={title}
+        aria-hidden="true"
+        className={`absolute w-44 rounded-2xl border border-white/40 px-4 pb-9 pt-3 shadow-lg ${look} ${place}`}
+      >
+        <p className="font-semibold">{title}</p>
+        <p className="text-sm">{time}</p>
+      </div>
+    ))}
+    <p
+      className={`absolute bottom-10 left-10 right-10 text-[clamp(2.25rem,4vw,3.5rem)] font-bold leading-[1.05] tracking-tight ${
+        night ? "text-white" : "text-midnight"
+      }`}
+    >
+      Plan every shift, from sunrise to close.
+    </p>
+  </>
+);
 
 export default function Home() {
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1,
-        delayChildren: 0.3,
-      },
-    },
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.8, ease: [0.16, 1, 0.3, 1] },
-    },
-  };
-
   return (
-    <div className="flex h-screen overflow-hidden bg-white dark:bg-slate-950">
-      {/* Left Side: Authentication Form (40%) */}
-      <motion.div 
-        initial="hidden"
-        animate="visible"
-        variants={containerVariants}
-        className="w-full lg:w-[40%] flex flex-col p-8 sm:p-12 lg:p-16 xl:p-24 justify-center relative z-10 bg-white dark:bg-slate-950 overflow-y-auto"
-      >
-        {/* Theme Switcher Placement */}
-        <div className="absolute top-8 right-8">
+    <div className="mx-auto grid max-w-[1480px] lg:min-h-[calc(100dvh-7rem)] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="flex flex-col px-4 py-4 sm:px-8">
+        <div className="flex items-center justify-between">
+          <Logo />
           <ThemeToggle />
         </div>
-
-        <motion.div variants={itemVariants} className="mb-12">
-          <div className="flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
-              <Calendar className="w-5 h-5" fill="currentColor" />
-            </div>
-
-            <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-white uppercase">
-              Oh-Shift
-            </span>
-          </div>
-          <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-            Sign in to your workspace
-          </h2>
-          <p className="text-slate-500 dark:text-slate-400 mt-3 text-sm font-medium leading-relaxed">
-            Manage your organization&apos;s shift scheduling with precision and security.
-          </p>
-        </motion.div>
-
-        <motion.div variants={itemVariants} className="w-full">
+        <div className="mx-auto my-auto w-full max-w-sm py-10">
           <AuthForm />
-        </motion.div>
+        </div>
+      </div>
 
-        <motion.div 
-          variants={itemVariants} 
-          className="mt-16 pt-8 border-t border-slate-100 dark:border-slate-900"
-        >
-          <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em]">
-            <ShieldCheck className="w-3 h-3" />
-            Secure Cloud Infrastructure
-          </div>
-        </motion.div>
-      </motion.div>
-
-      {/* Right Side: Atmospheric Visual (60%) */}
-      <div className="hidden lg:flex lg:w-[60%] relative overflow-hidden bg-slate-100 dark:bg-slate-900">
-        {/* Theme-Aware Background Swapping */}
-        <Image
-          src="/login-bg-light.png"
-          alt="Tranquil landscape light"
-          fill
-          className="block dark:hidden object-cover opacity-90 scale-105"
-          priority
-        />
-        <Image
-          src="/login-bg.png"
-          alt="Tranquil landscape dark"
-          fill
-          className="hidden dark:block object-cover opacity-90 scale-105"
-          priority
-        />
-        
-        {/* Theme-Aware Gradients */}
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-100/90 via-transparent to-slate-100/20 dark:from-slate-950/90 dark:via-transparent dark:to-slate-950/20" />
-        <div className="absolute inset-0 bg-white/5 dark:bg-slate-950/10 backdrop-brightness-105 dark:backdrop-brightness-95" />
-
-        {/* Muted Technical Indicators */}
-        <div className="absolute bottom-0 left-0 w-full p-16 xl:p-24">
-          <div className="grid grid-cols-3 gap-12 max-w-lg border-t border-slate-900/5 dark:border-white/5 pt-8">
-            <div className="space-y-1">
-              <p className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">99.9%</p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-500 font-black uppercase tracking-[0.2em]">Uptime SLA</p>
-            </div>
-            <div className="space-y-1">
-              <p className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">ISO/IEC</p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-500 font-black uppercase tracking-[0.2em]">Standardized</p>
-            </div>
-            <div className="space-y-1">
-              <p className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">256-bit</p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-500 font-black uppercase tracking-[0.2em]">Encryption</p>
-            </div>
-          </div>
+      {/* Day in the light theme, night in the dark one. */}
+      <div className="relative m-4 hidden overflow-hidden rounded-[28px] lg:block">
+        <div className="contents dark:hidden">
+          <Scene night={false} />
+        </div>
+        <div className="hidden dark:contents">
+          <Scene night />
         </div>
       </div>
     </div>
