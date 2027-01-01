@@ -1,44 +1,43 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Employee } from "../../../../types/index";
-import ManagerInfo from "../../components/ManagerInfo";
 import DashboardSkeleton from "../../components/DashboardSkeleton";
 import { Search, Users, UserPlus, CheckCircle2 } from "lucide-react";
 
 export default function CalendarSharePage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true); // ✅ Default to true
-  const [managerId] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
 
-  // Fetch all employees
-  const fetchEmployees = async () => {
-    setLoading(true);
+  // Everyone connected to this manager, plus an exact match for a full email address.
+  const fetchEmployees = useCallback(async (email: string) => {
     try {
-      const response = await fetch("/api/users/");
-      const data = await response.json();
-      setEmployees(data);
+      const response = await fetch(`/api/users?${new URLSearchParams({ email })}`);
+      if (!response.ok) throw new Error();
+      setEmployees(await response.json());
     } catch {
-      toast.error("Failed to fetch employees.");
+      toast.error("Could not load people. Try again.");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  // Assign Manager
+  const searchedEmail = searchTerm.includes("@") ? searchTerm.trim() : "";
+
+  // Add to my team
   const assignManager = async (employeeId: string) => {
     try {
       const response = await fetch("/api/users/assignManager", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ employeeId, managerId }),
+        body: JSON.stringify({ employeeId }),
       });
 
       if (response.ok) {
-        toast.success("Manager assigned successfully!");
-        fetchEmployees(); // Refresh the list
+        toast.success("Added to your team");
+        fetchEmployees(searchedEmail); // Refresh the list
       } else {
         const errorData = await response.json();
         toast.error(errorData.error || "Failed to assign manager.");
@@ -48,7 +47,7 @@ export default function CalendarSharePage() {
     }
   };
 
-  // Unassign Manager
+  // Remove from my team
   const unassignManager = async (employeeId: string) => {
     try {
       const response = await fetch("/api/users/unassignManager", {
@@ -58,8 +57,8 @@ export default function CalendarSharePage() {
       });
 
       if (response.ok) {
-        toast.success("Manager unassigned successfully!");
-        fetchEmployees(); // Refresh the list
+        toast.success("Removed from your team");
+        fetchEmployees(searchedEmail); // Refresh the list
       } else {
         const errorData = await response.json();
         toast.error(errorData.error || "Failed to unassign manager.");
@@ -70,13 +69,14 @@ export default function CalendarSharePage() {
   };
 
   useEffect(() => {
-    fetchEmployees();
-  }, []);
+    const timer = setTimeout(() => fetchEmployees(searchedEmail), searchedEmail ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [fetchEmployees, searchedEmail]);
 
   // Filter employees based on search term (by email)
   const filteredEmployees = employees.filter(
     (employee) =>
-      employee.email?.toLowerCase().includes(searchTerm.toLowerCase()) ?? false
+      employee.email?.toLowerCase().includes(searchTerm.trim().toLowerCase()) ?? false
   );
 
   const assignedEmployees = filteredEmployees.filter((e) => e.employeeManagerId);
@@ -111,7 +111,7 @@ export default function CalendarSharePage() {
           </div>
           <input
             type="text"
-            placeholder="Search by email..."
+            placeholder="Enter a full email to add someone..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="block w-full pl-10 pr-4 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm"
@@ -126,7 +126,7 @@ export default function CalendarSharePage() {
           {/* Unassigned Section */}
           {unassignedEmployees.length > 0 && (
             <section>
-              {sectionHeader("Needs Assignment", unassignedEmployees.length, "bg-amber-500")}
+              {sectionHeader("Ready to Add", unassignedEmployees.length, "bg-amber-500")}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {unassignedEmployees.map((employee) => (
                   <div
@@ -153,7 +153,7 @@ export default function CalendarSharePage() {
                         className="w-full px-6 py-3.5 bg-indigo-600 text-white rounded-2xl hover:bg-indigo-700 transition-all font-bold text-sm shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 active:scale-95"
                       >
                         <UserPlus className="w-4 h-4" />
-                        Assign Manager
+                        Add to my team
                       </button>
                     </div>
                   </div>
@@ -186,17 +186,11 @@ export default function CalendarSharePage() {
                       </div>
                     </div>
 
-                    <div className="space-y-4 mb-8">
-                      <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-100 dark:border-slate-800/50">
-                        <ManagerInfo managerId={employee.employeeManagerId!} />
-                      </div>
-                    </div>
-
                     <button
                       onClick={() => unassignManager(employee.id)}
                       className="w-full px-6 py-3 bg-red-500/10 text-red-500 border border-red-500/20 rounded-2xl hover:bg-red-500 hover:text-white transition-all font-bold text-sm active:scale-95"
                     >
-                      Unassign Manager
+                      Remove from my team
                     </button>
                   </div>
                 ))}
@@ -209,8 +203,10 @@ export default function CalendarSharePage() {
               <div className="w-20 h-20 bg-slate-50 dark:bg-slate-900 rounded-full flex items-center justify-center mx-auto border border-slate-100 dark:border-slate-800">
                 <Search className="w-10 h-10 text-slate-300" />
               </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white">No results found</h3>
-              <p className="text-slate-500 max-w-xs mx-auto">We couldn&apos;t find any employees matching &quot;{searchTerm}&quot;</p>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white">{searchTerm ? "No results found" : "No one is connected yet"}</h3>
+              <p className="text-slate-500 max-w-xs mx-auto">{searchTerm
+                  ? "Type the full email address the person signed up with. People who already have a manager don't show up here."
+                  : "Enter the email address a team member signed up with to share your calendar with them."}</p>
             </div>
           )}
         </div>

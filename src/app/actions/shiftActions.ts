@@ -2,133 +2,114 @@
 
 import prisma from "../libs/prismadb";
 import getCurrentUser from "./getCurrentUser";
-import { revalidatePath } from "next/cache";
-import { Prisma } from "@prisma/client";
+import { isObjectId, toDate, toText } from "../libs/validation";
 
-export async function getManagerShifts() {
-  const currentUser = await getCurrentUser();
-  if (!currentUser || currentUser.role !== "MANAGER") {
-    throw new Error("Unauthorized");
-  }
-
-  const shifts = await prisma.shift.findMany({
-    where: { managerId: currentUser.id },
-    include: {
-      assignments: { include: { employee: true } },
-    },
-    orderBy: { startTime: "asc" },
-  });
-
-  return shifts;
-}
-
-export async function createShift(data: {
-  startTime: string | Date;
-  endTime: string | Date;
+export interface ShiftInput {
+  startTime: string;
+  endTime: string;
   employees: string[];
   allDay: boolean;
   title?: string | null;
   shiftLeadId?: string | null;
-}) {
-  const currentUser = await getCurrentUser();
-  if (!currentUser || currentUser.role !== "MANAGER") {
-    throw new Error("Unauthorized");
-  }
-
-  const { startTime, endTime, employees, allDay, title } = data;
-  const adjustedStart = new Date(startTime);
-  const adjustedEnd = new Date(endTime);
-  if (allDay) {
-    adjustedStart.setHours(0, 0, 0, 0);
-    adjustedEnd.setHours(23, 59, 59, 999);
-  }
-
-  const createData: Prisma.ShiftUncheckedCreateInput = {
-    startTime: adjustedStart,
-    endTime: adjustedEnd,
-    managerId: currentUser.id,
-    allDay: allDay ?? false,
-    title: title || (allDay ? "New All Day Shift" : "Standard Shift"),
-    shiftLeadId: data.shiftLeadId,
-    assignments: {
-      create: employees.map((employeeId: string) => ({
-        employeeId: employeeId,
-      })),
-    },
-  };
-
-  const newShift = await prisma.shift.create({
-    data: createData,
-    include: { assignments: { include: { employee: true } } },
-  });
-
-  revalidatePath("/calendar");
-  return newShift;
 }
 
-export async function updateShift(data: {
-  id: string;
-  startTime: string | Date;
-  endTime: string | Date;
-  employees?: string[];
-  allDay?: boolean;
-  title?: string | null;
-  shiftLeadId?: string | null;
-}) {
-  const currentUser = await getCurrentUser();
-  if (!currentUser || currentUser.role !== "MANAGER") {
-    throw new Error("Unauthorized");
+const DEFAULT_TITLE = "Standard Shift";
+const DEFAULT_ALL_DAY_TITLE = "New All Day Shift";
+
+async function requireManager() {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "MANAGER") throw new Error("Unauthorized");
+  return user;
+}
+
+/**
+ * Checks a shift before it is saved. Times are stored exactly as the browser sent
+ * them, including the edges of an all-day shift, because the server does not know
+ * the user's time zone.
+ */
+async function parseShift(data: ShiftInput, managerId: string) {
+  const startTime = toDate(data.startTime);
+  const endTime = toDate(data.endTime);
+  if (!startTime || !endTime || endTime <= startTime) {
+    throw new Error("A shift must end after it starts");
   }
 
-  const { id, startTime, endTime, employees, allDay, title } = data;
-
-  const adjustedStart = new Date(startTime);
-  const adjustedEnd = new Date(endTime);
-  if (allDay) {
-    adjustedStart.setHours(0, 0, 0, 0);
-    adjustedEnd.setHours(23, 59, 59, 999);
+  const employeeIds = [...new Set(data.employees)];
+  if (!employeeIds.every(isObjectId)) throw new Error("Invalid employee");
+  if (employeeIds.length > 0) {
+    const owned = await prisma.employee.count({
+      where: { id: { in: employeeIds }, managerId },
+    });
+    if (owned !== employeeIds.length) throw new Error("Invalid employee");
   }
 
-  const updateData: Prisma.ShiftUncheckedUpdateInput = {
-    startTime: adjustedStart,
-    endTime: adjustedEnd,
-    allDay: allDay ?? false,
-    title: title || (allDay ? "New All Day Shift" : "Standard Shift"),
-    shiftLeadId: data.shiftLeadId,
+  const allDay = data.allDay === true;
+  const shiftLeadId =
+    data.shiftLeadId && employeeIds.includes(data.shiftLeadId)
+      ? data.shiftLeadId
+      : null;
+
+  return {
+    employeeIds,
+    fields: {
+      startTime,
+      endTime,
+      allDay,
+      title:
+        toText(data.title) || (allDay ? DEFAULT_ALL_DAY_TITLE : DEFAULT_TITLE),
+      shiftLeadId,
+    },
   };
+}
 
-  if (employees && Array.isArray(employees)) {
-    updateData.assignments = {
-      deleteMany: {},
-      create: employees.map((employeeId: string) => ({
-        employeeId: employeeId,
-      })),
-    };
-  }
+async function requireOwnShift(id: string, managerId: string) {
+  const shift = isObjectId(id)
+    ? await prisma.shift.findFirst({
+        where: { id, managerId },
+        select: { id: true },
+      })
+    : null;
+  if (!shift) throw new Error("Shift not found");
+}
 
-  const updatedShift = await prisma.shift.update({
-    where: { id },
-    data: updateData,
-    include: { assignments: { include: { employee: true } } },
+export async function createShift(data: ShiftInput) {
+  const manager = await requireManager();
+  const { employeeIds, fields } = await parseShift(data, manager.id);
+
+  const shift = await prisma.shift.create({
+    data: {
+      ...fields,
+      managerId: manager.id,
+      assignments: {
+        create: employeeIds.map((employeeId) => ({ employeeId })),
+      },
+    },
+    select: { id: true },
   });
+  return shift;
+}
 
-  revalidatePath("/calendar");
-  return updatedShift;
+export async function updateShift({ id, ...data }: ShiftInput & { id: string }) {
+  const manager = await requireManager();
+  await requireOwnShift(id, manager.id);
+  const { employeeIds, fields } = await parseShift(data, manager.id);
+
+  await prisma.shift.update({
+    where: { id },
+    data: {
+      ...fields,
+      assignments: {
+        deleteMany: {},
+        create: employeeIds.map((employeeId) => ({ employeeId })),
+      },
+    },
+  });
+  return { id };
 }
 
 export async function deleteShiftAction(id: string) {
-  const currentUser = await getCurrentUser();
-  if (!currentUser || currentUser.role !== "MANAGER") {
-    throw new Error("Unauthorized");
-  }
-
-  const shift = await prisma.shift.findUnique({ where: { id } });
-  if (!shift || shift.managerId !== currentUser.id) {
-    throw new Error("Unauthorized or not found");
-  }
-
+  const manager = await requireManager();
+  await requireOwnShift(id, manager.id);
   await prisma.shift.delete({ where: { id } });
-
-  revalidatePath("/calendar");
-  return { success: true };
+  return { id };
 }

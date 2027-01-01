@@ -6,26 +6,30 @@ import { X, Calendar, Save, Trash2, Clock, Check, ChevronRight, History, Loader2
 import { useMemo } from "react";
 import { Shift, Employee } from "../../../types";
 import useIsMobile from "../../../hooks/useIsMobile";
-import { format, parseISO, setHours, setMinutes, startOfDay, addDays, isSameDay } from "date-fns";
+import { format, parseISO, setHours, setMinutes, startOfDay, endOfDay, addDays, isSameDay, isValid } from "date-fns";
+import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getRecentShiftTitles, saveRecentShiftTitle, removeRecentShiftTitle } from "../../../actions/shiftMemoryActions";
+
+export interface ShiftFormData {
+  title: string;
+  employees: Employee[];
+  allDay: boolean;
+  startTime: string;
+  endTime: string;
+  shiftLeadId: string | null;
+}
 
 interface ShiftModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (data: { 
-    title?: string; 
-    employees?: Employee[]; 
-    allDay: boolean;
-    startTime?: string;
-    endTime?: string;
-    shiftLeadId?: string | null;
-  }) => void;
+  onSave: (data: ShiftFormData) => void;
   onDelete?: () => void;
   shift?: Shift | null;
   employees: Employee[];
   shifts: Shift[];
   isReadOnly?: boolean;
+  isSaving?: boolean;
 }
 
 const ShiftModal: React.FC<ShiftModalProps> = ({
@@ -37,6 +41,7 @@ const ShiftModal: React.FC<ShiftModalProps> = ({
   shift,
   shifts,
   isReadOnly = false,
+  isSaving = false,
 }) => {
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
@@ -105,7 +110,9 @@ const ShiftModal: React.FC<ShiftModalProps> = ({
     const searchLower = searchQuery.toLowerCase().trim();
     
     // 1. Filter by Search Query
-    const filtered = employees.filter(emp => 
+    // Employees can't load the whole team, so they see the people on this shift.
+    const people = isReadOnly ? shift?.employees ?? [] : employees;
+    const filtered = people.filter(emp => 
       emp.name.toLowerCase().includes(searchLower) || 
       (emp.position?.toLowerCase() || "").includes(searchLower)
     );
@@ -125,10 +132,19 @@ const ShiftModal: React.FC<ShiftModalProps> = ({
       // Alphabetical for tie-break
       return a.name.localeCompare(b.name);
     });
-  }, [employees, searchQuery, selectedEmployeeIds, shiftLeadId]);
+  }, [employees, isReadOnly, shift, searchQuery, selectedEmployeeIds, shiftLeadId]);
 
   const handleSave = () => {
-    if (isReadOnly) return;
+    if (isReadOnly || isSaving) return;
+    const baseDate = parseISO(selectedDate);
+    if (!isValid(baseDate) || (!allDay && (!startTime || !endTime))) {
+      toast.error("Pick a date and both times first.");
+      return;
+    }
+    if (!allDay && startTime === endTime) {
+      toast.error("The shift needs to end after it starts.");
+      return;
+    }
     const trimmedTitle = localTitle.trim();
     
     // Phase 3: Submit Logic - Execute Database Mutation
@@ -140,13 +156,12 @@ const ShiftModal: React.FC<ShiftModalProps> = ({
       selectedEmployeeIds.includes(emp.id)
     );
 
-    const baseDate = parseISO(selectedDate);
     let finalStartTime: string;
     let finalEndTime: string;
 
     if (allDay) {
       finalStartTime = startOfDay(baseDate).toISOString();
-      finalEndTime = startOfDay(baseDate).toISOString();
+      finalEndTime = endOfDay(baseDate).toISOString();
     } else {
       const [startH, startM] = startTime.split(":").map(Number);
       const [endH, endM] = endTime.split(":").map(Number);
@@ -603,10 +618,11 @@ const ShiftModal: React.FC<ShiftModalProps> = ({
                   
                   <button
                     onClick={handleSave}
-                    className="px-8 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition-all shadow-sm shadow-indigo-500/20 active:scale-95 flex items-center gap-2"
+                    disabled={isSaving}
+                    className="px-8 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition-all shadow-sm shadow-indigo-500/20 active:scale-95 disabled:opacity-60 flex items-center gap-2"
                   >
-                    <Save className="w-4 h-4" />
-                    Commit Shift
+                    {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    {isSaving ? "Saving..." : "Save Shift"}
                   </button>
                 </>
               )}

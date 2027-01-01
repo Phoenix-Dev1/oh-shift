@@ -28,7 +28,6 @@ export interface Shift {
   managerId: string;
   employees: Employee[];
   shiftLeadId?: string | null;
-  isNew?: boolean;
 }
 
 export interface ShiftAssignment {

@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../libs/authOptions";
 

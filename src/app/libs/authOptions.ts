@@ -1,4 +1,3 @@
-// src/lib/authOptions.ts
 import bcrypt from "bcrypt";
 import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
@@ -29,11 +28,13 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Invalid Credentials");
         }
 
-        const user = await prisma.user.findUnique({
-          where: {
-            email: credentials.email,
-          },
-        });
+        // Older accounts kept the capital letters they were typed with.
+        const email = credentials.email.trim();
+        const user =
+          (await prisma.user.findUnique({ where: { email } })) ??
+          (await prisma.user.findUnique({
+            where: { email: email.toLowerCase() },
+          }));
 
         if (!user || !user.hashedPassword) {
           throw new Error("Invalid credentials");
@@ -52,7 +53,6 @@ export const authOptions: NextAuthOptions = {
       },
     }),
   ],
-  debug: process.env.NODE_ENV === "development",
   session: {
     strategy: "jwt",
   },

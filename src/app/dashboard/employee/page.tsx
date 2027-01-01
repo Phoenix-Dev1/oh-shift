@@ -1,10 +1,13 @@
 // src\app\dashboard\employee\page
 
+import { redirect } from "next/navigation";
 import getCurrentUser from "../../actions/getCurrentUser";
 import EmployeeData from "./components/EmployeeData";
 
 export default async function ManagerDashboardPage() {
   const user = await getCurrentUser();
+  if (!user) redirect("/api/auth/signout");
+  if (user.role !== "EMPLOYEE") redirect("/dashboard/manager");
 
   return (
     <div className="p-6 sm:p-8 lg:p-10 max-w-7xl mx-auto">

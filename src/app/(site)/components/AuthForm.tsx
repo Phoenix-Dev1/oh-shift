@@ -1,7 +1,6 @@
 "use client";
 
-import axios from "axios";
-import { useCallback, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { FieldValues, SubmitHandler, useForm } from "react-hook-form";
 import { BsGithub, BsGoogle } from "react-icons/bs";
 import Input from "../../components/inputs/Input";
@@ -15,6 +14,10 @@ import { Calendar } from "lucide-react";
 
 type Variant = "LOGIN" | "REGISTER";
 
+// The shared demo account, filled in so visitors can look around.
+const DEMO_LOGIN = { name: "", email: "demo@gmail.com", password: "WhiteFlag15@" };
+const EMPTY_FORM = { name: "", email: "", password: "" };
+
 const AuthForm = () => {
   const session = useSession();
   const router = useRouter();
@@ -25,66 +28,64 @@ const AuthForm = () => {
   useEffect(() => {
     if (session?.status === "authenticated") {
       setIsRedirecting(true);
-      router.push("/calendar");
+      router.replace("/calendar");
     }
   }, [session?.status, router]);
-
-  const toggleVariant = useCallback(() => {
-    setVariant((prev) => prev === "LOGIN" ? "REGISTER" : "LOGIN");
-  }, []);
 
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors },
-  } = useForm<FieldValues>({
-    defaultValues: {
-      name: "",
-      email: "demo@gmail.com",
-      password: "WhiteFlag15@",
-    },
-  });
+  } = useForm<FieldValues>({ defaultValues: DEMO_LOGIN });
 
-  const onSubmit: SubmitHandler<FieldValues> = (data) => {
+  const toggleVariant = () => {
+    // The demo login is only useful for signing in.
+    reset(variant === "LOGIN" ? EMPTY_FORM : DEMO_LOGIN);
+    setVariant(variant === "LOGIN" ? "REGISTER" : "LOGIN");
+  };
+
+  const onSubmit: SubmitHandler<FieldValues> = async (data) => {
     setIsLoading(true);
-
-    if (variant === "REGISTER") {
-      axios
-        .post("/api/register", data)
-        .then(() => signIn("credentials", { ...data, redirect: false }))
-        .catch(() => {
-          toast.error("Registration failed");
+    try {
+      if (variant === "REGISTER") {
+        const response = await fetch("/api/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => null);
+          toast.error(body?.error || "Registration failed. Try again.");
           setIsLoading(false);
-        });
-    } else {
-      signIn("credentials", {
-        ...data,
+          return;
+        }
+      }
+
+      const result = await signIn("credentials", {
+        email: data.email,
+        password: data.password,
         redirect: false,
-      })
-        .then((callback) => {
-          if (callback?.error) {
-            toast.error("Invalid credentials");
-            setIsLoading(false);
-          }
-          if (callback?.ok && !callback.error) {
-            // Set redirecting immediately — don't wait for useSession to update
-            setIsRedirecting(true);
-            toast.success("Welcome back!");
-            router.push("/calendar");
-          }
-        });
+      });
+      if (!result?.ok || result.error) {
+        toast.error("Wrong email or password");
+        setIsLoading(false);
+        return;
+      }
+      // The session update above moves on to the calendar.
+      setIsRedirecting(true);
+    } catch {
+      toast.error("Could not reach the server. Try again.");
+      setIsLoading(false);
     }
   };
 
   const socialAction = (action: string) => {
     setIsLoading(true);
-    signIn(action, { redirect: false })
-      .then((callback) => {
-        if (callback?.error) {
-          toast.error("Authentication failed");
-          setIsLoading(false);
-        }
-      });
+    signIn(action).catch(() => {
+      toast.error("Authentication failed");
+      setIsLoading(false);
+    });
   };
 
   // Show full-screen overlay as soon as we know we're redirecting

@@ -10,7 +10,7 @@ import CreateEmployeeForm from "../components/CreateEmployeeForm";
 import EditEmployeeModal from "../components/EditEmployeeModal";
 import DeleteModal from "../../../calendar/components/ShiftBoardManager/DeleteModal";
 import useIsMobile from "../../../hooks/useIsMobile";
-import { Plus, UserPlus, Users, Search, MoreHorizontal } from "lucide-react";
+import { Plus, UserPlus, Users, Search } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 type Employee = {
@@ -31,6 +31,7 @@ export default function EmployeesPage() {
   const [phone, setPhone] = useState("");
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [loading, setLoading] = useState(true);
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [employeeToDelete, setEmployeeToDelete] = useState<string | null>(null);
@@ -43,8 +44,13 @@ export default function EmployeesPage() {
   }, []);
 
   const fetchEmployees = async () => {
-    const data = await getEmployees();
-    setEmployees(data);
+    try {
+      setEmployees(await getEmployees());
+    } catch {
+      toast.error("Could not load the team. Refresh to try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleOptimisticAdd = (newEmployee: Employee) => {
@@ -170,6 +176,7 @@ export default function EmployeesPage() {
                 <CreateEmployeeForm
                   onOptimisticAdd={handleOptimisticAdd}
                   onEmployeeCreated={handleEmployeeCreated}
+                  onCreateFailed={handleOptimisticRemove}
                 />
               </motion.div>
             )}
@@ -177,7 +184,9 @@ export default function EmployeesPage() {
 
           {/* Table Container (Bento Box) */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
-            {filteredEmployees.length === 0 ? (
+            {loading ? (
+              <div className="p-20 text-center text-sm text-slate-500 dark:text-slate-400">Loading your team...</div>
+            ) : filteredEmployees.length === 0 ? (
               <div className="p-20 text-center">
                 <Users className="w-12 h-12 text-slate-200 dark:text-slate-800 mx-auto mb-4" />
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">No team members found</h3>
@@ -263,7 +272,7 @@ export default function EmployeesPage() {
                           <span className="text-sm text-slate-500 dark:text-slate-400 font-medium">{employee.phone || "—"}</span>
                         </td>
                         <td className="px-6 py-4 text-right">
-                          <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="flex items-center justify-end gap-2 ">
                             <button
                               onClick={() => openEditModal(employee)}
                               className="px-3 py-1.5 text-xs font-bold text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 rounded-lg transition-all"
@@ -285,10 +294,6 @@ export default function EmployeesPage() {
                                 Delete
                               </button>
                             )}
-                          </div>
-                          {/* Fallback for touch devices or non-hover */}
-                          <div className="flex group-hover:hidden items-center justify-end">
-                            <MoreHorizontal className="w-4 h-4 text-slate-300" />
                           </div>
                         </td>
                       </tr>

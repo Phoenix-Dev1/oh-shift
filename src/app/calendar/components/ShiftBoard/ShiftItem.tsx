@@ -5,10 +5,16 @@ import { Shift } from "../../../types";
 import { Clock, CornerLeftUp, Edit3, Trash2 } from "lucide-react";
 import { format, parseISO, addMinutes } from "date-fns";
 import { useDraggable } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
+
+export interface DraggedShift {
+  shift: Shift;
+  day: Date;
+  height: number;
+}
 
 interface ShiftItemProps {
   shift: Shift;
+  day?: Date;
   top: number;
   height: number;
   onClick: () => void;
@@ -19,7 +25,6 @@ interface ShiftItemProps {
   isClippedEnd?: boolean;
   overlapCount?: number;
   overlapIndex?: number;
-  colorIndex?: number;
   isReadOnly?: boolean;
 }
 
@@ -39,15 +44,15 @@ const STRIPE_COLORS = [
   '#d946ef', // Fuchsia Pink
 ];
 
-const getStripeColor = (title: string | null | undefined = "Standard Shift", index: number = 0): string => {
-  const normalizedTitle = title || "Standard Shift";
-  const hash = normalizedTitle.split('').reduce((acc, char, i) => acc + (char.charCodeAt(0) * (i + 1)), 0);
-  const colorIndex = Math.abs(hash * 31 + index * 17) % STRIPE_COLORS.length;
-  return STRIPE_COLORS[colorIndex];
+// From the id, so a shift keeps its color when it or its neighbours move.
+const getStripeColor = (id: string): string => {
+  const hash = id.split('').reduce((acc, char, i) => acc + char.charCodeAt(0) * (i + 1), 0);
+  return STRIPE_COLORS[hash % STRIPE_COLORS.length];
 };
 
 const ShiftItem: React.FC<ShiftItemProps> = ({
   shift,
+  day,
   top,
   height: initialHeight,
   onClick,
@@ -58,7 +63,6 @@ const ShiftItem: React.FC<ShiftItemProps> = ({
   isClippedEnd = false,
   overlapCount = 1,
   overlapIndex = 0,
-  colorIndex = 0,
   isReadOnly = false
 }) => {
   const [currentHeight, setCurrentHeight] = useState(initialHeight);
@@ -66,11 +70,13 @@ const ShiftItem: React.FC<ShiftItemProps> = ({
   const [isHovered, setIsHovered] = useState(false);
   const startYRef = useRef<number>(0);
   const startHeightRef = useRef<number>(0);
+  const suppressClickRef = useRef(false);
 
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: shift.id,
-    data: shift,
-    disabled: isResizing || isReadOnly
+  // An overnight shift is drawn once per day column, and each piece needs its own id.
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: isOverlay ? `${shift.id}-overlay` : `${shift.id}-${day?.toISOString()}`,
+    data: { shift, day, height: initialHeight } satisfies Partial<DraggedShift>,
+    disabled: isResizing || isReadOnly || isOverlay
   });
 
   useEffect(() => {
@@ -111,21 +117,29 @@ const ShiftItem: React.FC<ShiftItemProps> = ({
     setIsResizing(false);
     (e.target as HTMLElement).releasePointerCapture(e.pointerId);
 
-    if (onResizeEnd && currentHeight !== initialHeight) {
-      const durationInMinutes = (currentHeight / 64) * 60;
-      const newEndTime = addMinutes(parseISO(shift.startTime), durationInMinutes).toISOString();
-      onResizeEnd(newEndTime);
+    // The click that follows belongs to the resize, not to the shift underneath.
+    suppressClickRef.current = true;
+    setTimeout(() => { suppressClickRef.current = false; }, 0);
+
+    if (onResizeEnd && currentHeight !== startHeightRef.current) {
+      // Work from the change in height: this piece may be only part of the shift.
+      const addedMinutes = ((currentHeight - startHeightRef.current) / 64) * 60;
+      onResizeEnd(addMinutes(parseISO(shift.endTime), addedMinutes).toISOString());
     }
   };
 
-  const stripeColor = getStripeColor(shift.title, colorIndex);
+  const handlePointerCancel = () => {
+    setIsResizing(false);
+    setCurrentHeight(initialHeight);
+  };
+
+  const stripeColor = getStripeColor(shift.id);
 
   const style = {
     top: isOverlay ? 0 : `${top}px`,
     height: `${currentHeight}px`,
     width: isOverlay ? "100%" : `calc(100% / ${overlapCount} - 4px)`,
     left: isOverlay ? "0" : `calc((100% / ${overlapCount}) * ${overlapIndex} + 2px)`,
-    transform: CSS.Translate.toString(transform),
     opacity: isDragging ? 0.3 : 1,
     zIndex: isResizing || isDragging || isHovered ? 50 : 10,
     borderLeftColor: stripeColor,
@@ -136,17 +150,17 @@ const ShiftItem: React.FC<ShiftItemProps> = ({
       ref={setNodeRef}
       {...(isReadOnly ? {} : listeners)}
       {...(isReadOnly ? {} : attributes)}
-      onClick={isResizing ? undefined : onClick}
+      onClick={() => { if (!suppressClickRef.current) onClick(); }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       style={style}
-      className={`absolute group bg-indigo-50/80 dark:bg-indigo-950/30 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/40 shadow-sm transition-all duration-200 ease-in-out overflow-hidden flex flex-col border-l-4 border-r border-r-indigo-100 dark:border-r-indigo-800/50 ${isClippedStart
+      className={`${isOverlay ? "relative" : "absolute"} group bg-indigo-50/80 dark:bg-indigo-950/30 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/40 shadow-sm transition-[background-color,box-shadow,border-color] duration-200 ease-in-out overflow-hidden flex flex-col border-l-4 border-r border-r-indigo-100 dark:border-r-indigo-800/50 ${isClippedStart
         ? "rounded-t-none border-t-2 border-t-dashed border-t-indigo-200 dark:border-t-indigo-800/50"
         : "rounded-t-md border-t border-t-indigo-100 dark:border-t-indigo-800/50"
         } ${isClippedEnd
           ? "rounded-b-none border-b-0"
           : "rounded-b-md border-b border-b-indigo-100 dark:border-b-indigo-800/50"
-        } ${isOverlay ? "relative w-full opacity-100 shadow-xl" : ""
+        } ${isOverlay ? "w-full opacity-100 shadow-xl" : ""
         } ${isResizing ? "ring-2 ring-indigo-500 shadow-lg cursor-ns-resize z-50" : isReadOnly ? "hover:shadow-md cursor-pointer" : "hover:shadow-md hover:border-slate-300 dark:hover:border-slate-600 hover:z-50 cursor-grab active:cursor-grabbing"}`}
     >
       <div className="p-3 flex flex-col h-full select-none">
@@ -221,7 +235,7 @@ const ShiftItem: React.FC<ShiftItemProps> = ({
               .slice(0, 8)
               .map((emp) => (
                 <div
-                  key={emp?.id || Math.random().toString()}
+                  key={emp.id}
                   className={`text-xs font-medium truncate flex items-center gap-1 ${emp?.id === shift.shiftLeadId
                     ? "text-amber-700 dark:text-amber-300 font-bold"
                     : "text-indigo-900/70 dark:text-indigo-100/70"
@@ -245,7 +259,10 @@ const ShiftItem: React.FC<ShiftItemProps> = ({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            className="absolute bottom-0 left-0 right-0 h-3 cursor-ns-resize flex items-center justify-center group/handle"
+            onPointerCancel={handlePointerCancel}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            className="absolute bottom-0 left-0 right-0 h-3 cursor-ns-resize touch-none flex items-center justify-center group/handle"
           >
             {/* Phase 3: Resize Handle Affordance */}
             <div className="w-8 h-1 bg-slate-300 dark:bg-slate-600 opacity-0 group-hover:opacity-100 rounded-full transition-all duration-200" />

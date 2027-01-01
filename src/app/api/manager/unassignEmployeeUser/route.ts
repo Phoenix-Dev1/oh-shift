@@ -2,6 +2,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import prisma from "@/src/app/libs/prismadb";
 import getCurrentUser from "@/src/app/actions/getCurrentUser";
+import { isObjectId } from "@/src/app/libs/validation";
 
 export async function DELETE(request: NextRequest) {
   try {
@@ -11,7 +12,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     const body = await request.json().catch(() => null);
-    if (!body || !body.employeeId) {
+    if (!isObjectId(body?.employeeId)) {
       return NextResponse.json(
         { error: "Employee ID is required" },
         { status: 400 }

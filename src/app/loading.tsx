@@ -4,7 +4,7 @@ import { Calendar } from "lucide-react";
 
 export default function Loading() {
   return (
-    <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-white dark:bg-slate-950">
+    <div className="flex min-h-[70vh] flex-col items-center justify-center">
       {/* Spinner */}
       <div className="relative">
         <div className="w-16 h-16 border-[3px] border-slate-200 dark:border-slate-800 border-t-indigo-600 rounded-full animate-spin" />

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
+import { monthPeriod, periodQuery } from "../../../libs/periods";
 import EmployeeSkeleton from "./EmployeeSkeleton";
 
 interface Employee {
@@ -57,19 +58,19 @@ export default function EmployeeData() {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     async function fetchShiftSummary() {
       try {
-        const year = selectedMonth.getFullYear();
-        const month = selectedMonth.getMonth() + 1;
-
         const res = await fetch(
-          `/api/employees/shifts?year=${year}&month=${month}`
+          `/api/employees/shifts?${periodQuery(monthPeriod(selectedMonth))}`,
+          { signal: controller.signal }
         );
         if (!res.ok) throw new Error("Failed to fetch shift summary");
 
         const data: { shiftSummary: ShiftSummary } = await res.json();
         setShiftSummary(data.shiftSummary || { totalShifts: 0, totalHours: 0 });
       } catch (error) {
+        if (controller.signal.aborted) return;
         if (error instanceof Error) {
           toast.error(error.message || "Error fetching shift summary");
         } else {
@@ -78,6 +79,7 @@ export default function EmployeeData() {
       }
     }
     fetchShiftSummary();
+    return () => controller.abort();
   }, [selectedMonth]);
 
   if (loading) return <EmployeeSkeleton />;
@@ -86,18 +88,18 @@ export default function EmployeeData() {
   return (
     <div className="p-6">
       {/* Employee Details */}
-      <div className="max-w-xl mx-auto bg-white dark:bg-bg-700 p-6 shadow-lg rounded-lg">
+      <div className="max-w-xl mx-auto bg-white dark:bg-slate-900 p-6 shadow-lg rounded-lg">
         <h1 className="text-2xl font-bold mb-4">{employee.name}</h1>
-        <p className="text-lg text-text-secondary">
+        <p className="text-lg text-slate-500 dark:text-slate-400">
           📌 Position: {employee.position || "N/A"}
         </p>
-        <p className="text-lg text-text-secondary">
+        <p className="text-lg text-slate-500 dark:text-slate-400">
           📞 Phone: {employee.phone || "N/A"}
         </p>
       </div>
 
       {/* Upcoming Shifts */}
-      <div className="max-w-xl mx-auto mt-6 p-6 bg-white dark:bg-bg-700 shadow-lg rounded-lg">
+      <div className="max-w-xl mx-auto mt-6 p-6 bg-white dark:bg-slate-900 shadow-lg rounded-lg">
         <h2 className="text-xl font-semibold mb-4">Upcoming Shifts</h2>
         {upcomingShifts.length > 0 ? (
           <ul className="space-y-3">
@@ -126,7 +128,7 @@ export default function EmployeeData() {
               return (
                 <li
                   key={shift.id}
-                  className="p-3 border rounded-lg bg-gray-100 dark:bg-bg-700"
+                  className="p-3 border rounded-lg bg-gray-100 dark:bg-slate-900"
                 >
                   <p className="text-md font-semibold">
                     Shift #{index + 1} - {dayName} - {formattedDate}
@@ -144,7 +146,7 @@ export default function EmployeeData() {
       </div>
 
       {/* Shift Summary */}
-      <div className="max-w-xl mx-auto mt-6 p-6 bg-white dark:bg-bg-700 shadow-lg rounded-lg">
+      <div className="max-w-xl mx-auto mt-6 p-6 bg-white dark:bg-slate-900 shadow-lg rounded-lg">
         <h2 className="text-xl font-semibold mb-4">Shift Summary</h2>
         <div className="mb-4">
           <label className="block text-sm font-medium">Select Month</label>
@@ -153,7 +155,7 @@ export default function EmployeeData() {
             onChange={(date) => setSelectedMonth(date as Date)}
             dateFormat="MMMM yyyy"
             showMonthYearPicker
-            className="w-full p-2 border rounded bg-white dark:bg-bg-900 text-text-primary"
+            className="w-full p-2 border rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
           />
         </div>
 

@@ -20,11 +20,13 @@ export interface CreateEmployeeFormProps {
       phone?: string;
     }
   ) => void;
+  onCreateFailed: (tempId: string) => void;
 }
 
 export default function CreateEmployeeForm({
   onOptimisticAdd,
   onEmployeeCreated,
+  onCreateFailed,
 }: CreateEmployeeFormProps) {
   const [name, setName] = useState("");
   const [position, setPosition] = useState("");
@@ -52,16 +54,17 @@ export default function CreateEmployeeForm({
       if (response.ok) {
         toast.success("Employee onboarded successfully");
         onEmployeeCreated(tempId, data);
+        setName("");
+        setPosition("");
+        setPhone("");
       } else {
         throw new Error(data.error || "Failed to create employee.");
       }
     } catch {
-      toast.error("Failed to sync with server. Reverting...");
+      onCreateFailed(tempId);
+      toast.error("Could not add the employee. Try again.");
     } finally {
       setLoading(false);
-      setName("");
-      setPosition("");
-      setPhone("");
     }
   };
 

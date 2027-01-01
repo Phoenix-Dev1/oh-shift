@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import prisma from "../../libs/prismadb";
 import getCurrentUser from "../../actions/getCurrentUser";
+import { toText } from "../../libs/validation";
 
 export async function POST(req: Request) {
   try {
@@ -12,7 +13,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
-    const { name, position, phone } = await req.json();
+    const body = await req.json().catch(() => null);
+    const name = toText(body?.name);
+    const position = toText(body?.position);
+    const phone = toText(body?.phone, 40);
 
     if (!name || !position) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });

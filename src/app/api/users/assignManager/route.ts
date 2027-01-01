@@ -1,72 +1,44 @@
 import { NextResponse } from "next/server";
 import prisma from "../../../libs/prismadb";
 import getCurrentUser from "@/src/app/actions/getCurrentUser";
+import { isObjectId } from "@/src/app/libs/validation";
 
-// Assign a Manager (POST)
-export async function POST(req: Request) {
-  try {
-    const body: Record<string, unknown> = await req.json();
-    const employeeId = body.employeeId as string | undefined;
-    const managerId = body.managerId as string | undefined;
-
-    if (!employeeId || !managerId) {
-      return NextResponse.json(
-        { error: "Both employeeId and managerId are required" },
-        { status: 400 }
-      );
-    }
-
-    // Update employee with managerId
-    const updatedEmployee = await prisma.user.update({
-      where: { id: employeeId },
-      data: { employeeManagerId: managerId },
-    });
-
-    return NextResponse.json({ employee: updatedEmployee }, { status: 200 });
-  } catch (error: unknown) {
-    console.error("Error assigning manager:", error);
-
-    return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : "Internal Server Error",
-      },
-      { status: 500 }
-    );
-  }
-}
-
-// Assign a Manager (PATCH) - Uses Logged-In User as Manager
+// Connects an unconnected employee account to the signed-in manager.
 export async function PATCH(req: Request) {
   try {
-    // Get the current logged-in user (manager)
-    const user = await getCurrentUser();
-    const managerId = user?.id;
+    const manager = await getCurrentUser();
+    if (!manager || manager.role !== "MANAGER") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    }
 
-    // Parse request body
-    const body: Record<string, unknown> = await req.json();
-    const employeeId = body.employeeId as string | undefined;
+    const body = await req.json().catch(() => null);
+    const user = isObjectId(body?.employeeId)
+      ? await prisma.user.findUnique({
+          where: { id: body.employeeId },
+          select: { id: true, role: true, employeeManagerId: true },
+        })
+      : null;
 
-    if (!employeeId || !managerId) {
+    if (!user || user.role !== "EMPLOYEE") {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+    if (user.employeeManagerId && user.employeeManagerId !== manager.id) {
       return NextResponse.json(
-        { error: "Employee ID and Manager ID are required" },
-        { status: 400 }
+        { error: "This person already has a manager" },
+        { status: 409 }
       );
     }
 
-    // Update employee's managerId
-    const updatedEmployee = await prisma.user.update({
-      where: { id: employeeId },
-      data: { employeeManagerId: managerId },
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { employeeManagerId: manager.id },
     });
 
-    return NextResponse.json({ employee: updatedEmployee }, { status: 200 });
-  } catch (error: unknown) {
+    return NextResponse.json({ id: user.id });
+  } catch (error) {
     console.error("Error assigning manager:", error);
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to assign manager",
-      },
+      { error: "Failed to assign manager" },
       { status: 500 }
     );
   }

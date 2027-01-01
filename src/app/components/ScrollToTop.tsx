@@ -26,7 +26,7 @@ const ScrollToTop = () => {
       onClick={handleScrollToTop}
       className={`fixed bottom-[84px] right-4 z-50 flex items-center justify-center dark:text-white rounded-full border border-gray-500 p-3 shadow backdrop-blur-md transition-all active:scale-90 sm:bottom-4 ${
         showButton
-          ? "bg-backdrop hover:bg-bg-700 visible"
+          ? "bg-white/80 dark:bg-slate-900/80 hover:bg-slate-100 dark:hover:bg-slate-800 visible"
           : "invisible opacity-0"
       }`}
       aria-label="Scroll to top"

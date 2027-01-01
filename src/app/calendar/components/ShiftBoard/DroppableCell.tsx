@@ -5,6 +5,7 @@ import { useDroppable } from "@dnd-kit/core";
 
 interface DroppableCellProps {
   id: string;
+  data?: Record<string, unknown>;
   onClick: () => void;
   onPointerDown?: (e: React.PointerEvent) => void;
   onPointerEnter?: (e: React.PointerEvent) => void;
@@ -14,6 +15,7 @@ interface DroppableCellProps {
 
 const DroppableCell: React.FC<DroppableCellProps> = ({ 
   id, 
+  data,
   onClick, 
   onPointerDown,
   onPointerEnter,
@@ -21,7 +23,8 @@ const DroppableCell: React.FC<DroppableCellProps> = ({
   className 
 }) => {
   const { isOver, setNodeRef } = useDroppable({
-    id: id,
+    id,
+    data,
   });
 
   // Default time-slot class used when no className is provided

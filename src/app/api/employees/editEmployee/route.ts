@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/src/app/libs/prismadb";
 import getCurrentUser from "@/src/app/actions/getCurrentUser";
+import { isObjectId, toText } from "@/src/app/libs/validation";
 
 export async function PATCH(request: Request) {
   try {
@@ -17,7 +18,24 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const { id, name, position, phone } = body;
+    const { id } = body;
+    const name = toText(body.name);
+    const position = toText(body.position);
+    const phone = toText(body.phone, 40);
+
+    if (!name || !position) {
+      return NextResponse.json({ error: "Missing fields" }, { status: 400 });
+    }
+
+    const owned = isObjectId(id)
+      ? await prisma.employee.findFirst({
+          where: { id, managerId: currentUser.id },
+          select: { id: true },
+        })
+      : null;
+    if (!owned) {
+      return NextResponse.json({ error: "Employee not found" }, { status: 404 });
+    }
 
     const updatedEmployee = await prisma.employee.update({
       where: { id },
