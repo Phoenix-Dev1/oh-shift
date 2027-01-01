@@ -36,6 +36,7 @@ const NowLine = ({ startHour }: { startHour: number }) => {
   const isDay = height > HORIZON;
   // 1 at the horizon, 0 once the sun is well up.
   const low = Math.min(1, Math.max(0, 1 - height / 30));
+  const glow = isDay ? 0.7 : 0.34;
   const light = isDay ? `255, ${255 - 95 * low}, ${250 - 160 * low}` : "190, 200, 255";
 
   return (
@@ -48,7 +49,7 @@ const NowLine = ({ startHour }: { startHour: number }) => {
       <div
         className="absolute left-1/2 h-[460px] w-[460px] -translate-x-1/2 -translate-y-1/2 dark:opacity-60"
         style={{
-          background: `radial-gradient(closest-side, rgba(${light}, ${isDay ? 0.7 : 0.34}), rgba(${light}, 0))`,
+          background: `radial-gradient(closest-side, rgba(${light}, ${glow}), rgba(${light}, ${glow * 0.4}) 35%, rgba(${light}, ${glow * 0.1}) 70%, rgba(${light}, 0))`,
         }}
       />
       <div className="absolute inset-x-0 z-[11] h-0.5 -translate-y-1/2 bg-[#D8400C]" />

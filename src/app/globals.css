@@ -140,6 +140,14 @@
     transform: translate(var(--x), -2.25rem) scale(0.4);
   }
 }
+@keyframes sun-up {
+  from {
+    transform: translateY(14px);
+  }
+}
+.sun-up {
+  animation: sun-up 0.7s 0.15s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
 @keyframes twinkle {
   to {
     opacity: 0.2;
