@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import { ThemeProvider } from "./context/ThemeContext";
 import NavSwitcher from "./components/Navbar/NavSwitcher";
+import { THEME_SCRIPT } from "./libs/themeScript";
 import "./globals.css";
 import ScrollToTop from "./components/ScrollToTop";
 import Footer from "./components/Footer";
@@ -21,6 +22,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col font-sans antialiased">
         <ThemeProvider>
           <AuthContext>

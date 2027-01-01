@@ -1,26 +1,14 @@
 "use client";
 
 import { useSession, signOut } from "next-auth/react";
-import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useTheme } from "../../context/ThemeContext";
 import { Sun, Moon, LogOut, Calendar } from "lucide-react";
 import NavbarLinks from "./NavbarLinks";
 
 const Navbar = () => {
   const { data: session } = useSession();
-  const [theme, setTheme] = useState<string>("light");
-
-  useEffect(() => {
-    const savedTheme = localStorage.getItem("theme") || "light";
-    setTheme(savedTheme);
-  }, []);
-
-  const toggleTheme = () => {
-    const newTheme = theme === "light" ? "dark" : "light";
-    setTheme(newTheme);
-    localStorage.setItem("theme", newTheme);
-    document.documentElement.classList.toggle("dark", newTheme === "dark");
-  };
+  const { theme, toggleTheme } = useTheme();
 
   if (!session) return null;
 
@@ -48,7 +36,7 @@ const Navbar = () => {
             className="p-2 text-slate-500 hover:text-indigo-500 hover:bg-slate-50 dark:hover:bg-slate-900 rounded-lg transition-colors"
             aria-label="Toggle Theme"
           >
-            {theme === "light" ? <Moon size={20} /> : <Sun size={20} />}
+            {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
           </button>
 
           <button

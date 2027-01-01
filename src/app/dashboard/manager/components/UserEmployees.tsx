@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { format, isValid, parseISO } from "date-fns";
+import { monthPeriod, periodLabel, periodQuery, weekPeriod, weeksOfMonth } from "../../../libs/periods";
 import { toast } from "sonner";
 import useIsMobile from "../../../hooks/useIsMobile";
 import DashboardSkeleton from "./DashboardSkeleton";
@@ -13,109 +15,54 @@ interface EmployeeAggregate {
   totalHours: number;
 }
 
-function getWeekPeriodClient(
-  year: number,
-  month: number,
-  weekIndex: number
-): { start: Date; end: Date } {
-  const firstDayOfMonth = new Date(year, month - 1, 1);
-  const lastDayOfMonth = new Date(year, month, 0);
-  let start: Date, end: Date;
-
-  if (firstDayOfMonth.getDay() === 0) {
-    start = new Date(firstDayOfMonth);
-    start.setHours(0, 0, 0, 0);
-    end = new Date(start);
-    end.setDate(end.getDate() + 6);
-  } else {
-    if (weekIndex === 1) {
-      start = new Date(firstDayOfMonth);
-      start.setHours(0, 0, 0, 0);
-      end = new Date(firstDayOfMonth);
-      const daysToSaturday = 6 - firstDayOfMonth.getDay();
-      end.setDate(end.getDate() + daysToSaturday);
-    } else {
-      const firstSunday = new Date(firstDayOfMonth);
-      if (firstSunday.getDay() !== 0) {
-        firstSunday.setDate(firstSunday.getDate() + (7 - firstSunday.getDay()));
-      }
-      start = new Date(firstSunday);
-      start.setDate(start.getDate() + (weekIndex - 2) * 7);
-      end = new Date(start);
-      end.setDate(end.getDate() + 6);
-    }
-  }
-
-  if (end > lastDayOfMonth) {
-    end = new Date(lastDayOfMonth);
-    end.setHours(23, 59, 59, 999);
-  } else {
-    end.setHours(23, 59, 59, 999);
-  }
-
-  return { start, end };
-}
-
 export default function EmployeeAggregatesPage() {
   const isMobile = useIsMobile();
   const [periodType, setPeriodType] = useState<"month" | "specificWeek" | "currentWeek">("month");
-  const getCurrentMonth = (): string => new Date().toISOString().slice(0, 7);
-  const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonth());
-  const [selectedWeek, setSelectedWeek] = useState<number>(1);
-  const [employeeData, setEmployeeData] = useState<EmployeeAggregate[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [weekAnnotations, setWeekAnnotations] = useState<Record<number, string>>({});
+  const [selectedMonth, setSelectedMonth] = useState(() => format(new Date(), "yyyy-MM"));
+  const [selectedWeek, setSelectedWeek] = useState(0);
+  const [employeeData, setEmployeeData] = useState<EmployeeAggregate[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshCount, setRefreshCount] = useState(0);
 
   const periodTypes: Array<"month" | "specificWeek" | "currentWeek"> = ["month", "specificWeek", "currentWeek"];
 
-  const fetchAggregates = useCallback(async () => {
-    setLoading(true);
-    try {
-      let url = `/api/employees/dashboard`;
-      if (periodType === "month") {
-        const [year, month] = selectedMonth.split("-");
-        url += `?year=${year}&month=${month}`;
-      } else if (periodType === "specificWeek") {
-        const [year, month] = selectedMonth.split("-");
-        url += `?year=${year}&month=${month}&week=${selectedWeek}`;
-      }
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("Failed to fetch data");
-      const data: EmployeeAggregate[] = await res.json();
-      setEmployeeData(data);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "An error occurred");
-    } finally {
-      setLoading(false);
-    }
-  }, [periodType, selectedMonth, selectedWeek]);
-
-  useEffect(() => {
-    const selectedYear = Number(selectedMonth.split("-")[0]);
-    const selectedMonthNumber = Number(selectedMonth.split("-")[1]);
-    const today = new Date();
-    const annotations: Record<number, string> = {};
-    let currentWeekIndex: number | null = null;
-
-    for (let week = 1; week <= 5; week++) {
-      const { start, end } = getWeekPeriodClient(selectedYear, selectedMonthNumber, week);
-      if (start.getMonth() + 1 !== selectedMonthNumber) continue;
-      if (today >= start && today <= end) currentWeekIndex = week;
-    }
-
-    if (currentWeekIndex !== null) {
-      const { start: nextWeekStart } = getWeekPeriodClient(selectedYear, selectedMonthNumber, currentWeekIndex + 1);
-      if (nextWeekStart.getMonth() + 1 === selectedMonthNumber) {
-        annotations[currentWeekIndex] = " (Current)";
-        if (currentWeekIndex - 1 >= 1) annotations[currentWeekIndex - 1] = " (Previous)";
-      }
-    }
-    setWeekAnnotations(annotations);
+  // The month field is empty while someone is typing in it, so fall back to today.
+  const weeks = useMemo(() => {
+    const month = parseISO(selectedMonth);
+    return weeksOfMonth(isValid(month) ? month : new Date());
   }, [selectedMonth]);
 
-  useEffect(() => { fetchAggregates(); }, [fetchAggregates]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const month = weeks[0].start;
+    const period =
+      periodType === "month"
+        ? monthPeriod(month)
+        : periodType === "currentWeek"
+          ? weekPeriod(new Date())
+          : weeks[Math.min(selectedWeek, weeks.length - 1)];
 
-  if (loading) return <DashboardSkeleton />;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/employees/dashboard?${periodQuery(period)}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error();
+        setEmployeeData(await res.json());
+      } catch {
+        if (controller.signal.aborted) return;
+        toast.error("Could not load the numbers. Try again.");
+        setEmployeeData((current) => current ?? []);
+      }
+      setLoading(false);
+    };
+    load();
+    // A newer choice cancels this request, so an old answer can't overwrite it.
+    return () => controller.abort();
+  }, [periodType, weeks, selectedWeek, refreshCount]);
+
+  if (!employeeData) return <DashboardSkeleton />;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-700">
@@ -169,13 +116,13 @@ export default function EmployeeAggregatesPage() {
                 Week Index
               </label>
               <select
-                value={selectedWeek}
+                value={Math.min(selectedWeek, weeks.length - 1)}
                 onChange={(e) => setSelectedWeek(Number(e.target.value))}
                 className="w-full bg-slate-50/50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 appearance-none"
               >
-                {[1, 2, 3, 4, 5].map((num) => (
-                  <option key={num} value={num}>
-                    {`Week ${num}${weekAnnotations[num] || ""}`}
+                {weeks.map((week, index) => (
+                  <option key={index} value={index}>
+                    {`Week ${index + 1} (${periodLabel(week)})`}
                   </option>
                 ))}
               </select>
@@ -183,7 +130,7 @@ export default function EmployeeAggregatesPage() {
           )}
           
           <button
-            onClick={fetchAggregates}
+            onClick={() => setRefreshCount((count) => count + 1)}
             className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition-all shadow-sm shadow-indigo-500/20 active:scale-95 flex items-center justify-center gap-2"
           >
             Update Metrics
@@ -192,7 +139,7 @@ export default function EmployeeAggregatesPage() {
       </div>
 
       {/* Results Table - Bento Card */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+      <div aria-busy={loading} className={`${loading ? "opacity-60" : ""} transition-opacity bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden`}>
         {employeeData.length === 0 ? (
           <div className="p-16 text-center">
             <Users className="w-10 h-10 text-slate-200 dark:text-slate-800 mx-auto mb-4" />
@@ -216,7 +163,7 @@ export default function EmployeeAggregatesPage() {
             <thead>
               <tr className="bg-slate-50/50 dark:bg-slate-800/30">
                 <th className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Employee Name</th>
-                <th className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Completed Shifts</th>
+                <th className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Shifts</th>
                 <th className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Total Hours</th>
               </tr>
             </thead>

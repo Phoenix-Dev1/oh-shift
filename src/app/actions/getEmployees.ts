@@ -10,29 +10,9 @@ interface Employee {
   shiftCount?: number;
 }
 
+/** Throws when the list can't be loaded, so an outage never looks like an empty team. */
 export const getEmployees = async (): Promise<Employee[]> => {
-  try {
-    const response = await fetch("/api/employees", {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      throw new Error(`Error: ${response.status}`);
-    }
-
-    const employees: Employee[] = await response.json();
-
-    // Ensure each employee has a shiftCount property (default to 0 if not provided)
-    return employees.map((employee) => ({
-      ...employee,
-      shiftCount: employee.shiftCount ?? 0,
-    }));
-  } catch (error) {
-    console.error("Failed to fetch employees:", error);
-    return [];
-  }
+  const response = await fetch("/api/employees", { cache: "no-store" });
+  if (!response.ok) throw new Error("Could not load employees");
+  return response.json();
 };

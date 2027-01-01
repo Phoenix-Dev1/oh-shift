@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/src/app/libs/prismadb";
 import getCurrentUser from "@/src/app/actions/getCurrentUser";
+import { isObjectId } from "@/src/app/libs/validation";
 
 export async function DELETE(request: Request) {
   try {
@@ -19,6 +20,16 @@ export async function DELETE(request: Request) {
     }
     const { id } = body;
 
+    const owned = isObjectId(id)
+      ? await prisma.employee.findFirst({
+          where: { id, managerId: currentUser.id },
+          select: { id: true },
+        })
+      : null;
+    if (!owned) {
+      return NextResponse.json({ error: "Employee not found" }, { status: 404 });
+    }
+
     // Step 1: Find all ShiftAssignments for this employee.
     const assignments = await prisma.shiftAssignment.findMany({
       where: { employeeId: id },
@@ -30,7 +41,11 @@ export async function DELETE(request: Request) {
       new Set(assignments.map((assignment) => assignment.shiftId))
     );
 
-    // Step 2: Delete all assignments for this employee.
+    // Step 2: Delete all assignments for this employee, including any lead role.
+    await prisma.shift.updateMany({
+      where: { shiftLeadId: id },
+      data: { shiftLeadId: null },
+    });
     await prisma.shiftAssignment.deleteMany({
       where: { employeeId: id },
     });

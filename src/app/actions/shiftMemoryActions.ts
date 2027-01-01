@@ -2,7 +2,6 @@
 
 import prisma from "../libs/prismadb";
 import getCurrentUser from "./getCurrentUser";
-import { revalidatePath } from "next/cache";
 
 /**
  * Phase 2: Action 1 - Fetch recent shift titles from the database
@@ -42,7 +41,7 @@ export async function saveRecentShiftTitle(newTitle: string) {
       select: { recentShiftTitles: true }
     });
 
-    const trimmedTitle = newTitle.trim();
+    const trimmedTitle = newTitle.trim().slice(0, 120);
     const currentTitles = (user?.recentShiftTitles as string[]) || [];
     
     const updatedTitles = [
@@ -57,7 +56,6 @@ export async function saveRecentShiftTitle(newTitle: string) {
       }
     });
 
-    revalidatePath("/calendar");
     return updatedUser.recentShiftTitles;
   } catch (error: unknown) {
     console.error("Error saving recent shift title:", error);
@@ -90,7 +88,6 @@ export async function removeRecentShiftTitle(titleToRemove: string) {
       }
     });
 
-    revalidatePath("/calendar");
     return updatedUser.recentShiftTitles;
   } catch (error: unknown) {
     console.error("Error removing recent shift title:", error);

@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "../../../../app/libs/prismadb";
 import getCurrentUser from "../../../../app/actions/getCurrentUser";
+import { readPeriod } from "../../../../app/libs/validation";
 
 export async function GET(req: NextRequest) {
   try {
@@ -28,30 +29,14 @@ export async function GET(req: NextRequest) {
 
     const employee = employeeUserAssignment.employee;
 
-    // Extract month and year from query params
-    const { searchParams } = new URL(req.url);
-    const yearParam = searchParams.get("year");
-    const monthParam = searchParams.get("month");
+    const period = readPeriod(req.nextUrl.searchParams);
 
     let shiftSummary = null;
-    if (yearParam && monthParam) {
-      const year = Number(yearParam);
-      const month = Number(monthParam);
-
-      // Define month range
-      const startDate = new Date(year, month - 1, 1);
-      const endDate = new Date(year, month, 0);
-      endDate.setHours(23, 59, 59, 999); // Set end of day
-
-      // Fetch shifts for the selected month
+    if (period) {
       const shifts = await prisma.shift.findMany({
         where: {
-          assignments: {
-            some: {
-              employeeId: employee.id,
-            },
-          },
-          startTime: { gte: startDate, lte: endDate },
+          assignments: { some: { employeeId: employee.id } },
+          startTime: { gte: period.start, lt: period.end },
         },
       });
 
@@ -76,7 +61,7 @@ export async function GET(req: NextRequest) {
             employeeId: employee.id,
           },
         },
-        startTime: { gte: new Date() }, // Only future shifts
+        endTime: { gte: new Date() }, // Current and future shifts
       },
       orderBy: { startTime: "asc" },
       take: 10, // Limit to next 10 shifts

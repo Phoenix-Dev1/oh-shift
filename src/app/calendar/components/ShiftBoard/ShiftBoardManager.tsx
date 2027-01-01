@@ -1,23 +1,36 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { addHours } from "date-fns";
 import { useShiftBoard } from "../../hooks/useShiftBoard";
 import ShiftBoardHeader from "./ShiftBoardHeader";
 import ShiftBoardCalendar from "./ShiftBoardCalendar";
 import ShiftBoardSkeleton from "./ShiftBoardSkeleton";
-import ShiftModal from "../ShiftBoardManager/ShiftModal";
+import ShiftModal, { ShiftFormData } from "../ShiftBoardManager/ShiftModal";
 import DeleteModal from "../ShiftBoardManager/DeleteModal";
 import ConfirmationModal from "../ShiftBoardManager/ConfirmationModal";
-import { Shift, Employee } from "../../../types";
+import { Role, Shift } from "../../../types";
 
-const ShiftBoardManager = () => {
-  const { 
-    shifts, 
-    employees, 
-    isLoading, 
-    updateShift, 
-    createShift, 
+const toInput = (shift: Shift) => ({
+  startTime: shift.startTime,
+  endTime: shift.endTime,
+  allDay: shift.allDay,
+  employees: shift.employees.map((employee) => employee.id),
+  title: shift.title,
+  shiftLeadId: shift.shiftLeadId,
+});
+
+const ShiftBoardManager = ({ role }: { role: Role }) => {
+  const {
+    shifts,
+    employees,
+    isLoading,
+    isError,
+    retry,
+    updateShift,
+    createShift,
     deleteShift,
+    isSaving,
     viewMode,
     setViewMode,
     currentDate,
@@ -26,14 +39,43 @@ const ShiftBoardManager = () => {
     handlePrevious,
     handleNext,
     isMobile,
-    isReadOnly
-  } = useShiftBoard();
+    isReadOnly,
+  } = useShiftBoard(role);
 
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
+  // A dragged or resized shift waiting for confirmation. The board already shows it
+  // in its new place, and cancelling puts it back.
   const [pendingShift, setPendingShift] = useState<Shift | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
+
+  const visibleShifts = useMemo(
+    () =>
+      pendingShift
+        ? shifts.map((s) => (s.id === pendingShift.id ? pendingShift : s))
+        : shifts,
+    [shifts, pendingShift]
+  );
+
+  if (isError) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-lg font-bold text-slate-900 dark:text-white">
+          The schedule could not be loaded
+        </p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Your shifts are safe. Check your connection and try again.
+        </p>
+        <button
+          onClick={retry}
+          className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
 
   if (isLoading) return <ShiftBoardSkeleton />;
 
@@ -49,80 +91,61 @@ const ShiftBoardManager = () => {
       startTime: start.toISOString(),
       endTime: end.toISOString(),
       employees: [],
-      allDay: allDay,
+      allDay,
       title: "",
       managerId: "",
       shiftLeadId: null,
-      isNew: true,
     });
     setIsModalOpen(true);
   };
 
-  const handleSave = (data: { 
-    title?: string; 
-    employees?: Employee[]; 
-    allDay: boolean;
-    startTime?: string;
-    endTime?: string;
-    shiftLeadId?: string | null;
-  }) => {
-    if (!selectedShift || isReadOnly) return;
+  // The header button: an 8-hour shift on the day in view, from the next full hour.
+  const handleAddShift = () => {
+    const start = new Date(currentDate);
+    start.setHours(new Date().getHours() + 1, 0, 0, 0);
+    handleDateSelect(start, addHours(start, 8));
+  };
 
-    const finalData = {
-      startTime: data.startTime || selectedShift.startTime,
-      endTime: data.endTime || selectedShift.endTime,
-      allDay: data.allDay !== undefined ? data.allDay : selectedShift.allDay,
-      employees: data.employees || selectedShift.employees || [],
-      title: data.title || selectedShift.title,
-      shiftLeadId: data.shiftLeadId !== undefined ? data.shiftLeadId : selectedShift.shiftLeadId,
-    };
-
-    if (selectedShift.id === "new") {
-      createShift({
-        startTime: finalData.startTime,
-        endTime: finalData.endTime,
-        employees: finalData.employees.map((e: Employee) => e.id),
-        allDay: finalData.allDay,
-        title: finalData.title,
-        shiftLeadId: finalData.shiftLeadId,
-      });
-    } else {
-      updateShift({
-        id: selectedShift.id,
-        startTime: finalData.startTime,
-        endTime: finalData.endTime,
-        employees: finalData.employees.map((e: Employee) => e.id),
-        allDay: finalData.allDay,
-        title: finalData.title,
-        shiftLeadId: finalData.shiftLeadId,
-      });
+  const handleSave = async (data: ShiftFormData) => {
+    if (!selectedShift || isReadOnly || isSaving) return;
+    const input = toInput({ ...selectedShift, ...data });
+    try {
+      if (selectedShift.id === "new") await createShift(input);
+      else await updateShift({ id: selectedShift.id, ...input });
+      setIsModalOpen(false);
+    } catch {
+      // The dialog stays open with everything typed in it; a toast says what failed.
     }
-    setIsModalOpen(false);
   };
 
   const handleDelete = () => {
-    if (selectedShift?.id && !isReadOnly) {
-      deleteShift(selectedShift.id);
+    if (selectedShift && selectedShift.id !== "new" && !isReadOnly) {
+      deleteShift(selectedShift.id).catch(() => {});
     }
     setIsDeleteModalOpen(false);
     setIsModalOpen(false);
   };
 
   const handleConfirmUpdate = () => {
-    if (pendingShift && !isReadOnly) {
-      updateShift({
-        ...pendingShift,
-        employees: pendingShift.employees.map((e: Employee) => e.id),
-      });
-      setPendingShift(null);
-    }
+    if (!pendingShift || isReadOnly) return;
+    updateShift({ id: pendingShift.id, ...toInput(pendingShift) })
+      .catch(() => {})
+      .finally(() =>
+        setPendingShift((current) => (current === pendingShift ? null : current))
+      );
     setIsConfirmModalOpen(false);
+  };
+
+  const handleMove = (updatedShift: Shift) => {
+    if (isReadOnly) return;
+    setPendingShift(updatedShift);
+    setIsConfirmModalOpen(true);
   };
 
   return (
     <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-in fade-in duration-700">
       <ShiftBoardHeader 
-        onAddShift={() => handleDateSelect(new Date(), new Date())} 
+        onAddShift={handleAddShift} 
         viewMode={viewMode}
         setViewMode={setViewMode}
         currentDate={currentDate}
@@ -135,22 +158,14 @@ const ShiftBoardManager = () => {
       
       <div className="grid grid-cols-1 gap-8">
         <ShiftBoardCalendar
-          shifts={shifts}
+          shifts={visibleShifts}
           viewMode={viewMode}
           currentDate={currentDate}
           businessDayStartHour={businessDayStartHour}
           isReadOnly={isReadOnly}
           onEventClick={handleEventClick}
-          onEventDrop={(updatedShift) => {
-            if (isReadOnly) return;
-            setPendingShift(updatedShift);
-            setIsConfirmModalOpen(true);
-          }}
-          onEventResize={(updatedShift) => {
-            if (isReadOnly) return;
-            setPendingShift(updatedShift);
-            setIsConfirmModalOpen(true);
-          }}
+          onEventDrop={handleMove}
+          onEventResize={handleMove}
           onEventDelete={(shift) => {
             if (isReadOnly) return;
             setSelectedShift(shift);
@@ -165,7 +180,12 @@ const ShiftBoardManager = () => {
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
           onSave={handleSave}
-          onDelete={() => setIsDeleteModalOpen(true)}
+          onDelete={
+            selectedShift.id === "new"
+              ? undefined
+              : () => setIsDeleteModalOpen(true)
+          }
+          isSaving={isSaving}
           shift={selectedShift}
           employees={employees}
           shifts={shifts}

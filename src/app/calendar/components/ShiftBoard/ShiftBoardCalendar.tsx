@@ -5,7 +5,8 @@ import {
   format, 
   isSameDay, 
   parseISO, 
-  differenceInMinutes, 
+  differenceInMinutes,
+  differenceInCalendarDays,
   addMinutes, 
   startOfDay, 
   endOfDay, 
@@ -20,19 +21,27 @@ import {
   calculateShiftPosition 
 } from "../../libs/calendarUtils";
 import { Shift } from "../../../types";
-import ShiftItem from "./ShiftItem";
+import ShiftItem, { DraggedShift } from "./ShiftItem";
 import DroppableCell from "./DroppableCell";
 import { ViewMode } from "../../hooks/useShiftBoard";
 import { 
   DndContext, 
-  PointerSensor, 
+  MouseSensor,
+  TouchSensor,
+  pointerWithin,
   useSensor, 
   useSensors,
   DragOverlay,
   DragEndEvent,
-  DragStartEvent,
-  defaultDropAnimationSideEffects
+  DragStartEvent
 } from "@dnd-kit/core";
+
+const HOUR_HEIGHT = 64;
+
+interface DropTarget {
+  type: "slot" | "allday";
+  day: Date;
+}
 
 interface ShiftBoardCalendarProps {
   shifts: Shift[];
@@ -69,7 +78,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
 
   // Phase 1: The Business Hours Array
   const BUSINESS_HOURS = useMemo(() => Array.from({ length: 24 }, (_, i) => (i + businessDayStartHour) % 24), [businessDayStartHour]);
-  const [activeShift, setActiveShift] = useState<Shift | null>(null);
+  const [active, setActive] = useState<DraggedShift | null>(null);
   const [selection, setSelection] = React.useState<{
     active: boolean;
     date: Date | null;
@@ -82,67 +91,62 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
     endIndex: -1
   });
   
+  // Set when a mouse selection already opened the dialog, so its click is ignored.
+  const selectionHandledRef = React.useRef(false);
+
+  // On touch a shift is picked up with a long press, so a swipe still scrolls.
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 250, tolerance: 8 },
     })
   );
 
   const handleDragStart = (event: DragStartEvent) => {
     if (isReadOnly) return;
-    const shift = event.active.data.current as Shift;
-    setActiveShift(shift);
+    setActive(event.active.data.current as DraggedShift);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
-    if (isReadOnly) return;
-    setActiveShift(null);
-    const { active, over } = event;
-    
-    if (over && active.id !== over.id) {
-      const shift = active.data.current as Shift;
-      const overId = over.id as string;
-      
-      // Handle All Day or Month Day Drops
-      if (overId.startsWith("allday-") || overId.startsWith("monthday-")) {
-        const dateStr = overId.replace("allday-", "").replace("monthday-", "");
-        const newDate = startOfDay(parseISO(dateStr));
-        onEventDrop({
-          ...shift,
-          startTime: newDate.toISOString(),
-          endTime: endOfDay(newDate).toISOString(),
-          allDay: true
-        });
-        return;
-      }
+    setActive(null);
+    const { active: dragged, over, delta } = event;
+    if (isReadOnly || !over) return;
 
-      const newStartTime = parseISO(overId);
-      const duration = differenceInMinutes(
-        parseISO(shift.endTime),
-        parseISO(shift.startTime)
-      );
-      
-      const newEndTime = addMinutes(newStartTime, duration);
-      
+    const { shift, day } = dragged.data.current as DraggedShift;
+    const target = over.data.current as DropTarget;
+
+    if (target.type === "allday") {
       onEventDrop({
         ...shift,
-        startTime: newStartTime.toISOString(),
-        endTime: newEndTime.toISOString(),
-        allDay: false
+        startTime: startOfDay(target.day).toISOString(),
+        endTime: endOfDay(target.day).toISOString(),
+        allDay: true,
       });
+      return;
     }
+
+    // Move by what the pointer travelled, in 15-minute steps, so the shift lands
+    // where it is shown and keeps its minutes wherever it was picked up.
+    const minutes = Math.round(delta.y / (HOUR_HEIGHT / 4)) * 15;
+    const days = differenceInCalendarDays(target.day, day);
+    if (minutes === 0 && days === 0) return;
+
+    const start = parseISO(shift.startTime);
+    const duration = differenceInMinutes(parseISO(shift.endTime), start);
+    const newStart = addMinutes(addDays(start, days), minutes);
+
+    onEventDrop({
+      ...shift,
+      startTime: newStart.toISOString(),
+      endTime: addMinutes(newStart, duration).toISOString(),
+      allDay: false,
+    });
   };
 
-  const handlePointerDown = (date: Date, index: number) => {
-    if (isReadOnly) return;
-    setSelection({
-      active: true,
-      date,
-      startIndex: index,
-      endIndex: index
-    });
+  const handlePointerDown = (e: React.PointerEvent, date: Date, index: number) => {
+    // Touch and pen scroll the grid. A tap there still opens the dialog by click.
+    if (isReadOnly || e.pointerType !== "mouse" || e.button !== 0) return;
+    setSelection({ active: true, date, startIndex: index, endIndex: index });
   };
 
   const handlePointerEnter = (date: Date, index: number) => {
@@ -169,19 +173,23 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
         if (endHour < businessDayStartHour) end = addDays(end, 1);
         end.setHours(endHour + 1, 0, 0, 0);
 
+        selectionHandledRef.current = true;
+        setTimeout(() => { selectionHandledRef.current = false; }, 0);
         onDateSelect(start, end, false);
       }
-      setSelection({ active: false, date: null, startIndex: -1, endIndex: -1 });
+      clearSelection();
     };
+    const clearSelection = () =>
+      setSelection({ active: false, date: null, startIndex: -1, endIndex: -1 });
 
     if (selection.active) {
       window.addEventListener("pointerup", handleGlobalPointerUp);
-      window.addEventListener("pointercancel", handleGlobalPointerUp);
+      window.addEventListener("pointercancel", clearSelection);
     }
     
     return () => {
       window.removeEventListener("pointerup", handleGlobalPointerUp);
-      window.removeEventListener("pointercancel", handleGlobalPointerUp);
+      window.removeEventListener("pointercancel", clearSelection);
     };
   }, [selection, BUSINESS_HOURS, businessDayStartHour, onDateSelect]);
 
@@ -193,7 +201,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
   // Month View Specific Rendering
   if (viewMode === 'month') {
     return (
-      <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <DndContext id="shift-board" sensors={sensors}>
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden flex flex-col h-[800px]">
           {/* Day Headers */}
           <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
@@ -214,6 +222,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
                 <DroppableCell 
                   key={`monthday-${day.toISOString()}`}
                   id={`monthday-${day.toISOString()}`}
+                  data={{ type: "allday", day }}
                   onClick={() => !isReadOnly && onDateSelect(startOfDay(day), endOfDay(day), true)}
                   className={`border-r border-b border-slate-100 dark:border-slate-800 p-2 flex flex-col gap-1 transition-colors min-h-0 ${
                     !isReadOnly ? "hover:bg-slate-50 dark:hover:bg-slate-800/30 cursor-pointer" : "cursor-default"
@@ -243,13 +252,6 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
             })}
           </div>
         </div>
-        <DragOverlay>
-          {activeShift ? (
-            <div className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow-xl border border-indigo-400 transform scale-105">
-              {activeShift.title || "Moving Shift..."}
-            </div>
-          ) : null}
-        </DragOverlay>
       </DndContext>
     );
   }
@@ -259,8 +261,11 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
 
   return (
     <DndContext 
-      sensors={sensors} 
-      onDragStart={handleDragStart} 
+      id="shift-board"
+      sensors={sensors}
+      collisionDetection={pointerWithin}
+      onDragStart={handleDragStart}
+      onDragCancel={() => setActive(null)}
       onDragEnd={handleDragEnd}
     >
       <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden flex flex-col h-[800px] ${selection.active ? "touch-none select-none" : ""}`}>
@@ -292,6 +297,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
             <DroppableCell 
               key={`allday-${day.toISOString()}`} 
               id={`allday-${day.toISOString()}`}
+              data={{ type: "allday", day }}
               className={`relative border-r border-slate-200 dark:border-slate-800 last:border-r-0 p-1.5 flex flex-col gap-1 min-h-[56px] transition-colors ${!isReadOnly ? "hover:bg-indigo-500/5 cursor-pointer" : "cursor-default"}`}
               onClick={() => {
                 if (isReadOnly) return;
@@ -380,13 +386,14 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
                       <DroppableCell 
                         key={cellDate.toISOString()} 
                         id={cellDate.toISOString()}
+                        data={{ type: "slot", day }}
                         onClick={() => {
-                          if (isReadOnly) return;
+                          if (isReadOnly || selectionHandledRef.current) return;
                           const end = new Date(cellDate);
                           end.setHours(BUSINESS_HOURS[BUSINESS_HOURS.indexOf(hour)] + 1);
                           onDateSelect(cellDate, end, false);
                         }}
-                        onPointerDown={() => handlePointerDown(day, BUSINESS_HOURS.indexOf(hour))}
+                        onPointerDown={(e) => handlePointerDown(e, day, BUSINESS_HOURS.indexOf(hour))}
                         onPointerEnter={() => handlePointerEnter(day, BUSINESS_HOURS.indexOf(hour))}
                         className={`h-16 border-b border-slate-100 dark:border-slate-800/40 last:border-b-0 transition-colors ${!isReadOnly ? "cursor-crosshair" : "cursor-default"}`}
                       />
@@ -465,7 +472,7 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
                     });
                   });
 
-                  return processedShifts.map((shift, dayIndex) => {
+                  return processedShifts.map((shift) => {
                     const pos = calculateShiftPosition(shift.startTime, shift.endTime, day, businessDayStartHour);
                     if (!pos) return null;
                     
@@ -473,13 +480,13 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
                       <ShiftItem 
                         key={`${shift.id}-${day.toISOString()}`}
                         shift={shift}
+                        day={day}
                         top={pos.top}
                         height={pos.height}
                         isClippedStart={pos.isClippedStart}
                         isClippedEnd={pos.isClippedEnd}
                         overlapCount={shift.overlapCount}
                         overlapIndex={shift.overlapIndex}
-                        colorIndex={dayIndex}
                         isReadOnly={isReadOnly}
                         onClick={() => onEventClick(shift)}
                         onResizeEnd={(newEndTime: string) => onEventResize({
@@ -497,20 +504,12 @@ const ShiftBoardCalendar: React.FC<ShiftBoardCalendarProps> = ({
         </div>
       </div>
 
-      <DragOverlay dropAnimation={{
-        sideEffects: defaultDropAnimationSideEffects({
-          styles: {
-            active: {
-              opacity: '0.5',
-            },
-          },
-        }),
-      }}>
-        {activeShift ? (
+      <DragOverlay dropAnimation={null}>
+        {active ? (
           <ShiftItem 
-            shift={activeShift} 
+            shift={active.shift} 
             top={0} 
-            height={activeShift.allDay ? 40 : calculateShiftPosition(activeShift.startTime, activeShift.endTime, baseDate, businessDayStartHour)?.height || 64}
+            height={active.height}
             onClick={() => {}}
             isOverlay
           />

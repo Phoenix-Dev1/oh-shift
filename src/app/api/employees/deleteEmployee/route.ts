@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/src/app/libs/prismadb";
 import getCurrentUser from "@/src/app/actions/getCurrentUser";
+import { isObjectId } from "@/src/app/libs/validation";
 
 export async function DELETE(request: Request) {
   try {
@@ -19,6 +20,16 @@ export async function DELETE(request: Request) {
     }
 
     const { id } = body;
+
+    const owned = isObjectId(id)
+      ? await prisma.employee.findFirst({
+          where: { id, managerId: currentUser.id },
+          select: { id: true },
+        })
+      : null;
+    if (!owned) {
+      return NextResponse.json({ error: "Employee not found" }, { status: 404 });
+    }
 
     await prisma.employee.delete({
       where: { id },

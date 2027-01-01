@@ -33,7 +33,7 @@ export async function GET() {
     const shifts = await prisma.shift.findMany({
       where: {
         OR: [
-          { managerId: managerId || undefined },
+          { managerId },
           {
             assignments: {
               some: {
@@ -50,7 +50,8 @@ export async function GET() {
       include: {
         assignments: {
           include: {
-            employee: true,
+            // Coworkers' phone numbers stay with the manager.
+            employee: { select: { id: true, name: true, position: true } },
           },
         },
       },

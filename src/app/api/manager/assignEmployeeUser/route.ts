@@ -2,6 +2,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import prisma from "@/src/app/libs/prismadb";
 import getCurrentUser from "@/src/app/actions/getCurrentUser";
+import { isObjectId } from "@/src/app/libs/validation";
 
 export async function POST(request: NextRequest): Promise<Response> {
   try {
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
     const body = await request.json();
     const { employeeId, userId } = body;
-    if (!employeeId || !userId) {
+    if (!isObjectId(employeeId) || !isObjectId(userId)) {
       return NextResponse.json(
         { error: "Missing parameters" },
         { status: 400 }
@@ -35,13 +36,13 @@ export async function POST(request: NextRequest): Promise<Response> {
       return NextResponse.json({ error: "Invalid user" }, { status: 400 });
     }
 
-    // Check if an assignment already exists for this employee.
-    const existingAssignment = await prisma.employeeUserAssignment.findUnique({
-      where: { employeeId },
+    // Each profile links to one account, and each account to one profile.
+    const existingAssignment = await prisma.employeeUserAssignment.findFirst({
+      where: { OR: [{ employeeId }, { userId }] },
     });
     if (existingAssignment) {
       return NextResponse.json(
-        { error: "Employee already assigned" },
+        { error: "This employee or user is already linked" },
         { status: 400 }
       );
     }
